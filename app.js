@@ -1756,23 +1756,106 @@ window.forgiveSpecificDebt = function(playerId, debtId, amount) {
         }
     });
 };
-window.downloadReceiptFromTx = function(txId) {
-const tx = window.finances.find(t => t.id === txId) || window._lastPaidTx;
-if (!tx || !tx.playerId) return window.showToast('Solo aplica para cobros a jugadores', true);
-const p = window.players.find(x => x.id === tx.playerId); if (!p) return;
-const dateStr = new Date(tx.date+'T12:00:00').toLocaleDateString('es-ES', { day: '2-digit', month: 'long', year: 'numeric' }).toUpperCase();
-document.getElementById('receipt-player').textContent = p.name;
-document.getElementById('receipt-concept').textContent = tx.description || tx.category;
-document.getElementById('receipt-amount').textContent = `$${tx.amount.toFixed(2)}`;
-document.getElementById('receipt-date').textContent = `FECHA: ${dateStr}`;
-document.getElementById('receipt-id').textContent = `REF: ${tx.id.substring(0,8).toUpperCase()}`;
-const node = document.getElementById('receipt-template'); node.style.left = '0px'; node.style.zIndex = '-50'; window.showToast('Generando recibo...');
-setTimeout(() => {
-html2canvas(node, { backgroundColor: null, scale: 3, useCORS: true }).then(cv => {
-const a = document.createElement('a'); a.download = `Recibo_NISUS_${(p.name||'').replace(/\s+/g, '_')}_${dateStr.replace(/\s+/g, '')}.png`;
-a.href = cv.toDataURL('image/png'); a.click(); node.style.left = '-9999px';
-}).catch(e => { node.style.left = '-9999px'; window.showToast('Error al generar', true); });
-}, 500);
+window.downloadReceiptFromTx = async function(txId) {
+    const tx = (window.finances || []).find(t => t && t.id === txId) || window._lastPaidTx;
+    if (!tx || !tx.playerId) return window.showToast('Solo aplica para cobros a jugadores', true);
+    const p = (window.players || []).find(x => x && x.id === tx.playerId);
+    if (!p) return;
+
+    const dateVal = (tx.date && typeof tx.date === 'string' && tx.date.includes('-')) ? tx.date + 'T12:00:00' : new Date().toISOString();
+    const dateStr = new Date(dateVal).toLocaleDateString('es-ES', { day: '2-digit', month: 'long', year: 'numeric' }).toUpperCase();
+    const amountNum = parseFloat(tx.amount) || 0;
+    const refCode = String(tx.id || '00000000').substring(0, 8).toUpperCase();
+    const bsLine = window.currentExchangeRate
+        ? `<p style="font-size:11px; font-weight:700; color:#64748b; margin:4px 0 0;">≈ ${(amountNum * window.currentExchangeRate).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bs (Tasa ${window.currentExchangeRate.toFixed(2)})</p>`
+        : '';
+
+    const remDebt = typeof window.getPlayerDebts === 'function' ? window.getPlayerDebts(p.id).total : 0;
+    const statusPill = remDebt <= 0.01
+        ? `<span style="display:inline-block; background:#dcfce7; color:#15803d; border:1px solid #86efac; font-size:10px; font-weight:900; padding:4px 10px; border-radius:9999px; letter-spacing:0.08em; text-transform:uppercase;">✓ Cuenta Al Día</span>`
+        : `<span style="display:inline-block; background:#fef3c7; color:#b45309; border:1px solid #fcd34d; font-size:10px; font-weight:900; padding:4px 10px; border-radius:9999px; letter-spacing:0.08em; text-transform:uppercase;">Saldo restante: $${remDebt.toFixed(2)}</span>`;
+
+    window.showToast('Generando recibo oficial...');
+
+    const wrapper = document.createElement('div');
+    wrapper.style.cssText = 'position:fixed; left:-9999px; top:0; width:400px; background:#ffffff; border-radius:24px; overflow:hidden; box-shadow:0 20px 45px rgba(15,23,42,0.22); border:1px solid #e2e8f0; font-family:inherit; color:#0f172a; box-sizing:border-box;';
+    wrapper.innerHTML = `
+        <div style="background:linear-gradient(145deg, #020617 0%, #082f49 60%, #0c4a6e 100%); padding:22px 24px 20px; position:relative; overflow:hidden;">
+            <div style="position:absolute; top:0; left:0; right:0; height:4px; background:linear-gradient(90deg, #10b981, #38bdf8, #facc15);"></div>
+            <div style="display:flex; align-items:center; justify-content:space-between; position:relative; z-index:2;">
+                <div style="display:flex; align-items:center; gap:12px;">
+                    <div style="width:44px; height:44px; border-radius:9999px; background:#ffffff; padding:4px; display:flex; align-items:center; justify-content:center; overflow:hidden; box-shadow:0 4px 12px rgba(0,0,0,0.3);">
+                        <img src="escudo.png" style="width:100%; height:100%; object-fit:cover;" onerror="this.style.display='none'">
+                    </div>
+                    <div>
+                        <p style="font-size:15px; font-weight:900; color:#ffffff; letter-spacing:0.06em; margin:0; line-height:1.1;">NISUS FC</p>
+                        <p style="font-size:9px; font-weight:800; color:#7dd3fc; letter-spacing:0.2em; text-transform:uppercase; margin:3px 0 0;">TESORERÍA OFICIAL</p>
+                    </div>
+                </div>
+                <div style="text-align:right;">
+                    <span style="display:inline-block; background:rgba(16,185,129,0.2); border:1px solid rgba(52,211,153,0.5); color:#6ee7b7; font-size:9px; font-weight:900; padding:3px 9px; border-radius:9999px; letter-spacing:0.15em; text-transform:uppercase;">PAGADO</span>
+                    <p style="font-size:9px; font-weight:700; color:#94a3b8; margin:5px 0 0; font-family:monospace;">REF: ${refCode}</p>
+                </div>
+            </div>
+        </div>
+
+        <div style="padding:24px; position:relative;">
+            <div style="position:absolute; top:52%; left:50%; transform:translate(-50%, -50%) rotate(-18deg); border:4px solid rgba(16,185,129,0.12); color:rgba(16,185,129,0.12); font-size:36px; font-weight:900; letter-spacing:0.2em; padding:4px 18px; border-radius:12px; pointer-events:none; user-select:none; white-space:nowrap;">PAGADO</div>
+
+            <div style="text-align:center; padding:16px 14px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:16px; margin-bottom:18px; position:relative; z-index:2;">
+                <p style="font-size:9px; font-weight:800; color:#64748b; text-transform:uppercase; letter-spacing:0.2em; margin:0 0 6px;">MONTO RECIBIDO</p>
+                <p style="font-size:40px; font-weight:900; color:#059669; margin:0; line-height:1; letter-spacing:-0.02em;">$${amountNum.toFixed(2)}</p>
+                ${bsLine}
+            </div>
+
+            <div style="border-top:2px dashed #e2e8f0; border-bottom:2px dashed #e2e8f0; padding:14px 0; position:relative; z-index:2;">
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:10px;">
+                    <span style="font-size:10px; font-weight:800; color:#94a3b8; text-transform:uppercase; letter-spacing:0.1em;">JUGADOR</span>
+                    <span style="font-size:13px; font-weight:900; color:#0f172a; text-align:right;">${p.name || 'Jugador'}${p.number ? ` (#${p.number})` : ''}</span>
+                </div>
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:10px;">
+                    <span style="font-size:10px; font-weight:800; color:#94a3b8; text-transform:uppercase; letter-spacing:0.1em;">CONCEPTO</span>
+                    <span style="font-size:12px; font-weight:700; color:#334155; text-align:right; max-width:230px; line-height:1.35;">${tx.description || tx.category || 'Pago'}</span>
+                </div>
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:10px;">
+                    <span style="font-size:10px; font-weight:800; color:#94a3b8; text-transform:uppercase; letter-spacing:0.1em;">CATEGORÍA</span>
+                    <span style="font-size:11px; font-weight:800; color:#0284c7; text-align:right;">${tx.category || 'Ingreso'}</span>
+                </div>
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
+                    <span style="font-size:10px; font-weight:800; color:#94a3b8; text-transform:uppercase; letter-spacing:0.1em;">FECHA</span>
+                    <span style="font-size:11px; font-weight:800; color:#334155; text-align:right;">${dateStr}</span>
+                </div>
+            </div>
+
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-top:16px; position:relative; z-index:2;">
+                <div>
+                    <p style="font-size:9px; font-weight:800; color:#94a3b8; text-transform:uppercase; letter-spacing:0.12em; margin:0;">ESTADO DE CUENTA</p>
+                </div>
+                ${statusPill}
+            </div>
+        </div>
+
+        <div style="background:#f1f5f9; padding:12px 20px; text-align:center; border-top:1px solid #e2e8f0;">
+            <p style="font-size:8px; font-weight:900; color:#64748b; letter-spacing:0.22em; text-transform:uppercase; margin:0;">COMPROBANTE DIGITAL · NISUS FC</p>
+        </div>
+    `;
+
+    document.body.appendChild(wrapper);
+    try {
+        const imgs = Array.from(wrapper.querySelectorAll('img'));
+        await Promise.all(imgs.map(img => img.complete ? Promise.resolve() : new Promise(res => { img.onload = res; img.onerror = res; })));
+
+        const cv = await html2canvas(wrapper, { backgroundColor: null, scale: 3, useCORS: true, allowTaint: true });
+        const a = document.createElement('a');
+        a.download = `Recibo_NISUS_${(p.name || 'Jugador').replace(/\s+/g, '_')}_${refCode}.png`;
+        a.href = cv.toDataURL('image/png');
+        a.click();
+        window.showToast('Recibo descargado');
+    } catch (e) {
+        window.showToast('Error al generar recibo', true);
+    } finally {
+        if (wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
+    }
 };
 window.renderMonthlyDues = function() {
 const grid = document.getElementById('monthly-dues-grid'); if (!grid) return;
