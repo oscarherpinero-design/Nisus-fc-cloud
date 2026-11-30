@@ -362,43 +362,120 @@ document.getElementById('ptab-' + tab).classList.remove('hidden');
 const activeBtn = document.getElementById('ptab-btn-' + tab);
 if (activeBtn) { activeBtn.classList.remove('text-slate-500'); activeBtn.classList.add('bg-brand-600', 'text-white', 'shadow-sm'); }
 };
+window.renderProfileStadiumHeader = function(p) {
+    const imgCont = document.getElementById('pp-image-container');
+    if (!imgCont) return;
+    const headerCard = imgCont.closest('.bg-white') || imgCont.closest('[class*="rounded-"]');
+    if (!headerCard) return;
+
+    headerCard.classList.add('relative', 'overflow-hidden');
+
+    const statusCfg = p.isStaff
+        ? { grad: 'linear-gradient(135deg, #1e1b4b 0%, #4c1d95 55%, #7c3aed 100%)', bar: '#a855f7', label: 'Cuerpo Técnico', icon: 'fa-user-tie', pillBg: 'rgba(168,85,247,0.28)', pillText: '#e9d5ff' }
+        : p.status === 'injured'
+            ? { grad: 'linear-gradient(135deg, #020617 0%, #450a0a 55%, #991b1b 100%)', bar: '#ef4444', label: 'Lesionado', icon: 'fa-briefcase-medical', pillBg: 'rgba(239,68,68,0.28)', pillText: '#fecaca' }
+            : p.status === 'suspended'
+                ? { grad: 'linear-gradient(135deg, #020617 0%, #431407 55%, #c2410c 100%)', bar: '#f97316', label: 'Sancionado', icon: 'fa-ban', pillBg: 'rgba(249,115,22,0.28)', pillText: '#fed7aa' }
+                : p.status === 'absent'
+                    ? { grad: 'linear-gradient(135deg, #020617 0%, #1e293b 55%, #475569 100%)', bar: '#94a3b8', label: 'Ausente', icon: 'fa-plane', pillBg: 'rgba(148,163,184,0.25)', pillText: '#e2e8f0' }
+                    : p.status === 'inactive'
+                        ? { grad: 'linear-gradient(135deg, #020617 0%, #1e293b 55%, #334155 100%)', bar: '#64748b', label: 'Inactivo', icon: 'fa-pause-circle', pillBg: 'rgba(100,116,139,0.28)', pillText: '#cbd5e1' }
+                        : { grad: 'linear-gradient(135deg, #020617 0%, #082f49 52%, #0284c7 100%)', bar: '#10b981', label: 'Disponible', icon: 'fa-check-circle', pillBg: 'rgba(16,185,129,0.25)', pillText: '#a7f3d0' };
+
+    const watermark = p.isStaff ? 'CT' : (p.number ? `#${p.number}` : 'FC');
+    const cs = window.getComputedStyle(headerCard);
+    const pt = parseFloat(cs.paddingTop) || 0;
+    const pl = parseFloat(cs.paddingLeft) || 0;
+    const pr = parseFloat(cs.paddingRight) || 0;
+
+    let banner = document.getElementById('pp-stadium-banner');
+    if (!banner) {
+        banner = document.createElement('div');
+        banner.id = 'pp-stadium-banner';
+        headerCard.prepend(banner);
+    }
+
+    banner.style.cssText = `position:relative; height:96px; margin:-${pt}px -${pr}px 14px -${pl}px; background:${statusCfg.grad}; overflow:hidden; display:flex; align-items:flex-end; justify-content:space-between; padding:12px 20px;`;
+    banner.innerHTML = `
+        <div style="position:absolute; top:0; left:0; right:0; height:4px; background:${statusCfg.bar};"></div>
+        <div style="position:absolute; -top:35px; left:20%; width:220px; height:120px; border-radius:9999px; background:radial-gradient(circle, rgba(255,255,255,0.16) 0%, transparent 70%); pointer-events:none;"></div>
+        <span style="position:absolute; right:18px; bottom:-14px; font-size:5.5rem; font-weight:900; font-style:italic; line-height:1; color:rgba(255,255,255,0.09); pointer-events:none; user-select:none;">${watermark}</span>
+        <div style="position:relative; z-index:2; display:flex; align-items:center; gap:8px;">
+            <span style="display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:9999px; background:${statusCfg.pillBg}; color:${statusCfg.pillText}; border:1px solid rgba(255,255,255,0.18); font-size:10px; font-weight:900; text-transform:uppercase; letter-spacing:0.08em;">
+                <i class="fas ${statusCfg.icon}"></i> ${statusCfg.label}
+            </span>
+        </div>
+        <div style="position:relative; z-index:2; display:flex; align-items:center; gap:6px; opacity:0.85;">
+            <img src="escudo.png" style="width:22px; height:22px; object-fit:contain;" onerror="this.style.display='none'">
+            <span style="font-size:10px; font-weight:900; letter-spacing:0.2em; color:#ffffff; text-transform:uppercase;">NISUS FC</span>
+        </div>
+    `;
+
+    imgCont.classList.add('relative', 'z-10', '-mt-14', 'sm:-mt-16');
+};
+
 window.openPlayerProfile = function(id) {
-const p = (window.players || []).find(x => x?.id === id); if (!p) return;
-window.currentPlayer360 = p;
-const validName = (typeof p.name === 'string' && p.name.trim() !== '') ? p.name.trim() : 'Sin Nombre';
-const posRaw = Array.isArray(p.positions) && p.positions.length > 0 ? p.positions[0] : (typeof p.positions === 'string' ? p.positions.split(',')[0] : (p.position || 'Jugador'));
-const pos = p.isStaff ? 'Cuerpo Técnico' : posRaw;
-document.getElementById('pp-name').textContent = validName;
-document.getElementById('pp-alias-pos').textContent = p.alias ? `"${p.alias}" · ${pos}` : pos;
-let age='--', ft=p.foot ? p.foot.toUpperCase() : 'N/E';
-if(p.birthdate && p.birthdate.includes('-')) {
-const bd = new Date(p.birthdate.split('-')[0], p.birthdate.split('-')[1]-1, p.birthdate.split('-')[2]), td = new Date();
-let ca = td.getFullYear()-bd.getFullYear(); const m = td.getMonth()-bd.getMonth(); if(m<0||(m===0&&td.getDate()<bd.getDate())) ca--;
-age = ca+' AÑOS';
-}
-const ageFootEl = document.getElementById('pp-age-foot');
-if (ageFootEl) ageFootEl.innerHTML = `<i class="fas fa-birthday-cake mr-1"></i> ${age} <span class="mx-2 text-slate-300 dark:text-slate-700">|</span> <i class="fas fa-shoe-prints mr-1"></i> Pie: ${ft}`;
-const editBtn = document.getElementById('pp-btn-edit');
-if (editBtn) {
-editBtn.onclick = () => window.editPlayer(p.id);
-if (!document.getElementById('pp-actions-wrapper')) {
-const wrapper = document.createElement('div'); wrapper.id = 'pp-actions-wrapper';
-wrapper.className = 'flex flex-col sm:flex-row gap-2 w-full sm:w-auto mt-6 sm:mt-0 sm:pr-14 shrink-0 relative z-20';
-editBtn.parentNode.insertBefore(wrapper, editBtn); wrapper.appendChild(editBtn);
-wrapper.insertAdjacentHTML('afterbegin', `<button id="pp-btn-finances-report" class="admin-only bg-green-50 dark:bg-green-900/30 hover:bg-green-100 dark:hover:bg-green-900/50 hover:text-green-700 dark:text-green-400 text-green-600 dark:text-green-500 px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 border border-green-200 dark:border-green-800 shadow-sm"><i class="fas fa-file-invoice-dollar"></i> Finanzas</button>`);
-}
-const ppFinBtn = document.getElementById('pp-btn-finances-report');
-if (ppFinBtn) ppFinBtn.onclick = () => window.openPlayerFinancialReport(p.id);
-}
-const imgCont = document.getElementById('pp-image-container');
-const ini = validName.charAt(0).toUpperCase();
-imgCont.innerHTML = p.image ? `<img src="${p.image}" class="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl object-cover border-4 border-white dark:border-slate-800 shadow-lg">` : `<div class="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl ${p.isStaff?'bg-purple-100 text-purple-600':'bg-brand-100 text-brand-600'} font-black flex items-center justify-center text-4xl border-4 border-white dark:border-slate-800 shadow-lg">${ini}</div>`;
-const badgesEl = document.getElementById('pp-badges'); badgesEl.innerHTML = '';
-if(p.number) badgesEl.innerHTML += `<span class="bg-slate-900 text-white px-3 py-1 rounded-lg text-xs font-black shadow-sm">#${p.number}</span>`;
-if(p.availableF11) badgesEl.innerHTML += `<span class="bg-blue-100 text-blue-700 border border-blue-200 px-3 py-1 rounded-lg text-[10px] font-black uppercase">F11</span>`;
-if(p.availableF7) badgesEl.innerHTML += `<span class="bg-green-100 text-green-700 border border-green-200 px-3 py-1 rounded-lg text-[10px] font-black uppercase">F7</span>`;
-window.renderProfileAchievements(p); window.renderProfileRendimiento(p); window.renderProfileClinica(p); window.renderProfileFinanzas(p); window.renderProfileFicha(p);
-window.switchProfileTab('rendimiento'); window.showSection('playerProfile');
+    const p = (window.players || []).find(x => x?.id === id); if (!p) return;
+    window.currentPlayer360 = p;
+    const validName = (typeof p.name === 'string' && p.name.trim() !== '') ? p.name.trim() : 'Sin Nombre';
+    const posRaw = Array.isArray(p.positions) && p.positions.length > 0 ? p.positions[0] : (typeof p.positions === 'string' ? p.positions.split(',')[0] : (p.position || 'Jugador'));
+    const pos = p.isStaff ? 'Cuerpo Técnico' : posRaw;
+    document.getElementById('pp-name').textContent = validName;
+    document.getElementById('pp-alias-pos').textContent = p.alias ? `"${p.alias}" · ${pos}` : pos;
+
+    let age = '--', ft = p.foot ? p.foot.toUpperCase() : 'N/E';
+    if (p.birthdate && p.birthdate.includes('-')) {
+        const bd = new Date(p.birthdate.split('-')[0], p.birthdate.split('-')[1] - 1, p.birthdate.split('-')[2]), td = new Date();
+        let ca = td.getFullYear() - bd.getFullYear(); const m = td.getMonth() - bd.getMonth(); if (m < 0 || (m === 0 && td.getDate() < bd.getDate())) ca--;
+        age = ca + ' AÑOS';
+    }
+    const ageFootEl = document.getElementById('pp-age-foot');
+    if (ageFootEl) ageFootEl.innerHTML = `<i class="fas fa-birthday-cake mr-1"></i> ${age} <span class="mx-2 text-slate-300 dark:text-slate-700">|</span> <i class="fas fa-shoe-prints mr-1"></i> Pie: ${ft}`;
+
+    const editBtn = document.getElementById('pp-btn-edit');
+    if (editBtn) {
+        editBtn.onclick = () => window.editPlayer(p.id);
+        if (!document.getElementById('pp-actions-wrapper')) {
+            const wrapper = document.createElement('div'); wrapper.id = 'pp-actions-wrapper';
+            wrapper.className = 'flex flex-col sm:flex-row gap-2 w-full sm:w-auto mt-6 sm:mt-0 sm:pr-14 shrink-0 relative z-20';
+            editBtn.parentNode.insertBefore(wrapper, editBtn); wrapper.appendChild(editBtn);
+            wrapper.insertAdjacentHTML('afterbegin', `<button id="pp-btn-finances-report" class="admin-only bg-green-50 dark:bg-green-900/30 hover:bg-green-100 dark:hover:bg-green-900/50 hover:text-green-700 dark:text-green-400 text-green-600 dark:text-green-500 px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 border border-green-200 dark:border-green-800 shadow-sm"><i class="fas fa-file-invoice-dollar"></i> Finanzas</button>`);
+        }
+        const ppFinBtn = document.getElementById('pp-btn-finances-report');
+        if (ppFinBtn) ppFinBtn.onclick = () => window.openPlayerFinancialReport(p.id);
+    }
+
+    const imgCont = document.getElementById('pp-image-container');
+    const ini = validName.charAt(0).toUpperCase();
+    const ringCls = p.isStaff
+        ? 'ring-purple-500'
+        : p.status === 'injured' ? 'ring-red-500'
+        : p.status === 'suspended' ? 'ring-orange-500'
+        : (p.status === 'absent' || p.status === 'inactive') ? 'ring-slate-400'
+        : 'ring-emerald-500';
+    const dotCls = p.isStaff
+        ? 'bg-purple-500'
+        : p.status === 'injured' ? 'bg-red-500'
+        : p.status === 'suspended' ? 'bg-orange-500'
+        : (p.status === 'absent' || p.status === 'inactive') ? 'bg-slate-400'
+        : 'bg-emerald-500';
+
+    imgCont.innerHTML = `
+        <div class="relative inline-block">
+            ${p.image
+                ? `<img src="${p.image}" class="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl object-cover border-4 border-white dark:border-slate-900 ring-2 ${ringCls} shadow-xl bg-white dark:bg-slate-800">`
+                : `<div class="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl ${p.isStaff ? 'bg-purple-100 text-purple-600' : 'bg-brand-100 text-brand-600'} font-black flex items-center justify-center text-4xl border-4 border-white dark:border-slate-900 ring-2 ${ringCls} shadow-xl">${ini}</div>`}
+            <span class="absolute -bottom-1 -right-1 w-5 h-5 rounded-full ${dotCls} border-2 border-white dark:border-slate-900 shadow-sm"></span>
+        </div>`;
+
+    const badgesEl = document.getElementById('pp-badges'); badgesEl.innerHTML = '';
+    if (p.number) badgesEl.innerHTML += `<span class="bg-slate-900 text-white px-3 py-1 rounded-lg text-xs font-black shadow-sm">#${p.number}</span>`;
+    if (p.availableF11) badgesEl.innerHTML += `<span class="bg-blue-100 text-blue-700 border border-blue-200 px-3 py-1 rounded-lg text-[10px] font-black uppercase">F11</span>`;
+    if (p.availableF7) badgesEl.innerHTML += `<span class="bg-green-100 text-green-700 border border-green-200 px-3 py-1 rounded-lg text-[10px] font-black uppercase">F7</span>`;
+
+    window.renderProfileAchievements(p); window.renderProfileRendimiento(p); window.renderProfileClinica(p); window.renderProfileFinanzas(p); window.renderProfileFicha(p);
+    window.switchProfileTab('rendimiento'); window.showSection('playerProfile');
+    window.renderProfileStadiumHeader(p);
 };
 window.closePlayerProfile = function() { document.getElementById('playerProfile').classList.add('hidden'); window.showSection('players'); };
 window.renderProfileAchievements = function(p) {
