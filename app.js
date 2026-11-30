@@ -100,18 +100,73 @@ if(isDark) { ball.classList.remove('translate-x-0.5'); ball.classList.add('trans
 if (typeof window.renderKitsPreview === 'function') window.renderKitsPreview();
 if (typeof window.renderCashflowChart === 'function') { window.renderCashflowChart(); window.renderExpensesDonutChart(); }
 };
+window.renderSideMenuHeader = function() {
+    const menu = document.getElementById('side-menu');
+    if (!menu) return;
+
+    let header = document.getElementById('side-menu-club-header');
+    if (!header) {
+        const first = menu.firstElementChild;
+        if (first && first.innerHTML.includes('toggleMenu')) {
+            first.style.display = 'none';
+        }
+        header = document.createElement('div');
+        header.id = 'side-menu-club-header';
+        menu.prepend(header);
+    }
+
+    const cs = window.getComputedStyle(menu);
+    const pt = parseFloat(cs.paddingTop) || 0;
+    const pl = parseFloat(cs.paddingLeft) || 0;
+    const pr = parseFloat(cs.paddingRight) || 0;
+
+    const isAdm = Boolean(window.isAdmin);
+    const pillBg = isAdm ? 'rgba(16,185,129,0.22)' : 'rgba(148,163,184,0.2)';
+    const pillBorder = isAdm ? 'rgba(52,211,153,0.45)' : 'rgba(148,163,184,0.35)';
+    const pillColor = isAdm ? '#6ee7b7' : '#cbd5e1';
+    const pillIcon = isAdm ? 'fa-unlock' : 'fa-lock';
+    const pillText = isAdm ? 'Modo Admin' : 'Solo Lectura';
+
+    header.style.cssText = `position:relative; margin:-${pt}px -${pr}px 16px -${pl}px; padding:22px 18px 18px; background:linear-gradient(145deg, #020617 0%, #082f49 58%, #0284c7 100%); overflow:hidden; border-bottom:1px solid rgba(56,189,248,0.25);`;
+    header.innerHTML = `
+        <div style="position:absolute; top:0; left:0; right:0; height:4px; background:linear-gradient(90deg, #0ea5e9, #38bdf8, #facc15);"></div>
+        <div style="position:absolute; top:-30px; right:-25px; width:130px; height:130px; border-radius:9999px; background:radial-gradient(circle, rgba(56,189,248,0.28) 0%, transparent 70%); pointer-events:none;"></div>
+        <div style="position:relative; z-index:2; display:flex; align-items:center; justify-content:space-between; gap:10px;">
+            <div style="display:flex; align-items:center; gap:12px; min-width:0;">
+                <div style="width:44px; height:44px; border-radius:9999px; background:#ffffff; padding:4px; box-shadow:0 6px 16px rgba(0,0,0,0.35); flex-shrink:0; display:flex; align-items:center; justify-content:center; overflow:hidden;">
+                    <img src="escudo.png" style="width:100%; height:100%; object-fit:cover;" onerror="this.style.display='none'">
+                </div>
+                <div style="min-width:0;">
+                    <p style="font-family:'Outfit',sans-serif; font-size:17px; font-weight:900; color:#ffffff; letter-spacing:0.04em; margin:0; line-height:1.1;">NISUS FC</p>
+                    <p style="font-size:9px; font-weight:800; color:#7dd3fc; letter-spacing:0.18em; text-transform:uppercase; margin:3px 0 0;">Gestión del Club</p>
+                </div>
+            </div>
+            <button type="button" onclick="window.toggleMenu()" style="width:34px; height:34px; border-radius:10px; background:rgba(255,255,255,0.12); border:1px solid rgba(255,255,255,0.18); color:#ffffff; display:flex; align-items:center; justify-content:center; cursor:pointer; flex-shrink:0;" title="Cerrar menú">
+                <i class="fas fa-times text-sm"></i>
+            </button>
+        </div>
+        <div style="position:relative; z-index:2; margin-top:14px; display:flex; align-items:center; justify-content:space-between; gap:8px;">
+            <button type="button" onclick="window.toggleAdmin()" style="display:inline-flex; align-items:center; gap:6px; padding:5px 11px; border-radius:9999px; background:${pillBg}; border:1px solid ${pillBorder}; color:${pillColor}; font-size:10px; font-weight:900; text-transform:uppercase; letter-spacing:0.08em; cursor:pointer;">
+                <i class="fas ${pillIcon}"></i> ${pillText}
+            </button>
+            <span style="font-size:9px; font-weight:800; color:rgba(224,242,254,0.7); text-transform:uppercase; letter-spacing:0.12em;">F11 · F7</span>
+        </div>
+    `;
+};
+
 window.updateAdminUI = function() {
-const btn = document.getElementById('btn-admin');
-const inputs = document.querySelectorAll('input:not(#admin-pin):not(#player-search):not(.public-filter), select:not(#player-position-filter):not(#season-filter):not(#season-filter-side):not(#debt-filter):not(.public-filter), textarea');
-if (window.isAdmin) {
-document.body.classList.remove('read-only'); if(btn) btn.innerHTML = '<i class="fas fa-unlock text-green-400"></i>';
-inputs.forEach(el => { el.disabled = false; el.classList.remove('opacity-60', 'cursor-not-allowed'); });
-document.querySelectorAll('.admin-only').forEach(el => el.classList.remove('force-hidden'));
-} else {
-document.body.classList.add('read-only'); if(btn) btn.innerHTML = '<i class="fas fa-lock text-slate-400"></i>';
-inputs.forEach(el => { el.disabled = true; el.classList.add('opacity-60', 'cursor-not-allowed'); });
-document.querySelectorAll('.admin-only').forEach(el => el.classList.add('force-hidden'));
-}
+    const btn = document.getElementById('btn-admin');
+    const inputs = document.querySelectorAll('input:not(#admin-pin):not(#player-search):not(.public-filter), select:not(#player-position-filter):not(#season-filter):not(#season-filter-side):not(#debt-filter):not(.public-filter), textarea');
+    if (window.isAdmin) {
+        document.body.classList.remove('read-only'); if (btn) btn.innerHTML = '<i class="fas fa-unlock text-green-400"></i>';
+        inputs.forEach(el => { el.disabled = false; el.classList.remove('opacity-60', 'cursor-not-allowed'); });
+        document.querySelectorAll('.admin-only').forEach(el => el.classList.remove('force-hidden'));
+    } else {
+        document.body.classList.add('read-only'); if (btn) btn.innerHTML = '<i class="fas fa-lock text-slate-400"></i>';
+        inputs.forEach(el => { el.disabled = true; el.classList.add('opacity-60', 'cursor-not-allowed'); });
+        document.querySelectorAll('.admin-only').forEach(el => el.classList.add('force-hidden'));
+    }
+    if (typeof window.renderSideMenuHeader === 'function') window.renderSideMenuHeader();
 };
 window.toggleAdmin = function() {
 if(window.isAdmin) { window.isAdmin=false; localStorage.removeItem('nisus_admin'); if(typeof window.clearRate === 'function') window.clearRate(); window.updateAdminUI(); window.showToast("Modo lectura activado"); }
