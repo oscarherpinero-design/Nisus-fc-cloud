@@ -167,7 +167,32 @@
                 padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)) !important;
             }
         }
-    </style>    
+    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;0,900;1,800;1,900&family=Outfit:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        h1, h2, h3, #pp-name, #next-match-vs {
+            font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+            letter-spacing: -0.015em;
+        }
+        .font-sport,
+        .text-4xl, .text-5xl, .text-7xl,
+        #fin-balance, #fin-income, #fin-expense,
+        #stat-total-goals, #stat-total-assists, #stat-total-cleansheets, #perf-win-pct,
+        .dorsal-badge {
+            font-family: 'Barlow Condensed', 'Outfit', sans-serif !important;
+            font-variant-numeric: tabular-nums;
+            letter-spacing: 0.02em;
+        }
+        #stat-total-games {
+            font-family: 'Barlow Condensed', 'Outfit', sans-serif !important;
+            font-variant-numeric: tabular-nums;
+        }
+        #stat-total-games span {
+            font-family: 'Outfit', system-ui, sans-serif !important;
+        }
+    </style>
 </head>
 <body class="bg-slate-100 text-slate-800 dark:bg-darkbg dark:text-slate-200 transition-colors duration-300">
 
