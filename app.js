@@ -1620,8 +1620,88 @@ window.initExchangeRate = function() {
     }
 };
 window.renderFinances = function() {
+window.renderFinancesSolvencyBar = function() {
+    const elB = document.getElementById('fin-balance');
+    const elI = document.getElementById('fin-income');
+    const elE = document.getElementById('fin-expense');
+    const cardB = elB ? elB.closest('.rounded-2xl') : null;
+    const cardI = elI ? elI.closest('.rounded-2xl') : null;
+    const cardE = elE ? elE.closest('.rounded-2xl') : null;
+
+    if (cardB) cardB.classList.add('nisus-fintech-balance');
+    if (cardI) cardI.classList.add('nisus-fintech-income');
+    if (cardE) cardE.classList.add('nisus-fintech-expense');
+
+    const grid = cardB ? cardB.parentElement : null;
+    if (!grid) return;
+
+    let barEl = document.getElementById('fin-solvency-bar');
+    if (!barEl) {
+        barEl = document.createElement('div');
+        barEl.id = 'fin-solvency-bar';
+        barEl.className = 'bg-white dark:bg-darkcard rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm mt-4';
+        grid.insertAdjacentElement('afterend', barEl);
+    }
+
+    const active = (window.players || []).filter(p => p && !p.isStaff && (p.status === 'active' || !p.status));
+    const total = active.length;
+    if (total === 0) {
+        barEl.classList.add('hidden');
+        return;
+    }
+    barEl.classList.remove('hidden');
+
+    let alDia = 0, enPlazo = 0, enMora = 0, porCobrar = 0;
+    active.forEach(p => {
+        const d = typeof window.getPlayerDebts === 'function' ? window.getPlayerDebts(p.id) : { total: 0 };
+        porCobrar += d.total || 0;
+        const mor = typeof window.getMorosityStatus === 'function' ? window.getMorosityStatus(p.id) : { status: d.total > 0.01 ? 'mora' : 'aldia' };
+        if (mor.status === 'aldia') alDia++;
+        else if (mor.status === 'plazo') enPlazo++;
+        else enMora++;
+    });
+
+    const pctOk = Math.round((alDia / total) * 100);
+    const pctPlazo = Math.round((enPlazo / total) * 100);
+    const pctMora = Math.max(0, 100 - pctOk - pctPlazo);
+    const bsTxt = (window.currentExchangeRate && porCobrar > 0.01)
+        ? ` <span class="text-[10px] font-bold text-slate-400">(≈ ${(porCobrar * window.currentExchangeRate).toFixed(2)} Bs)</span>`
+        : '';
+
+    const badgeCls = pctOk >= 75
+        ? 'bg-emerald-50 dark:bg-emerald-900/25 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/50'
+        : pctOk >= 45
+            ? 'bg-amber-50 dark:bg-amber-900/25 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800/50'
+            : 'bg-red-50 dark:bg-red-900/25 text-red-600 dark:text-red-400 border-red-200 dark:border-red-800/50';
+
+    barEl.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div class="flex items-center gap-2">
+                <span class="w-8 h-8 rounded-xl bg-brand-50 dark:bg-brand-900/30 text-brand-600 dark:text-brand-400 flex items-center justify-center text-sm"><i class="fas fa-chart-line"></i></span>
+                <div>
+                    <p class="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-white leading-tight">Salud Financiera del Plantel</p>
+                    <p class="text-[10px] font-bold text-slate-400">${alDia} de ${total} jugadores activos al día</p>
+                </div>
+            </div>
+            <span class="px-3 py-1 rounded-full text-xs font-black border ${badgeCls}">${pctOk}% Al Día</span>
+        </div>
+        <div class="h-2.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex gap-0.5 mb-3">
+            ${alDia > 0 ? `<div class="bg-emerald-500 h-full transition-all duration-500" style="width:${pctOk}%"></div>` : ''}
+            ${enPlazo > 0 ? `<div class="bg-amber-400 h-full transition-all duration-500" style="width:${pctPlazo}%"></div>` : ''}
+            ${enMora > 0 ? `<div class="bg-red-500 h-full transition-all duration-500" style="width:${pctMora}%"></div>` : ''}
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-3 text-[11px] font-bold">
+            <div class="flex flex-wrap items-center gap-3">
+                <span class="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>${alDia} Al Día</span>
+                <span class="inline-flex items-center gap-1.5 text-amber-600 dark:text-amber-400"><span class="w-2 h-2 rounded-full bg-amber-400"></span>${enPlazo} En Plazo</span>
+                <span class="inline-flex items-center gap-1.5 text-red-600 dark:text-red-400"><span class="w-2 h-2 rounded-full bg-red-500"></span>${enMora} En Mora</span>
+            </div>
+            <div class="text-slate-600 dark:text-slate-300">Por cobrar: <span class="font-black text-slate-900 dark:text-white">$${porCobrar.toFixed(2)}</span>${bsTxt}</div>
+        </div>`;
+};    
 if (typeof window.renderFinancesTicker === 'function') window.renderFinancesTicker();
-if (typeof window.syncPlayersDebtFields === 'function') window.syncPlayersDebtFields();   
+if (typeof window.syncPlayersDebtFields === 'function') window.syncPlayersDebtFields();
+if (typeof window.renderFinancesSolvencyBar === 'function') window.renderFinancesSolvencyBar();    
 let income = 0, expense = 0;
 (window.finances || []).forEach(t => {
 if(!t) return;
