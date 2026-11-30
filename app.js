@@ -2238,21 +2238,84 @@ tCS += window.getPlayerStat(p, 'cleanSheets');
 const eTGm = document.getElementById('stat-total-games');
 if(eTGm) { if(eTGm.previousElementSibling) eTGm.previousElementSibling.textContent = "MÁS PARTIDOS (JUGADOR)"; eTGm.innerHTML = `${maxGames} <span class="text-sm font-bold text-brand-500 ml-1 truncate">${ironMan}</span>`; }
 const eTCS = document.getElementById('stat-total-cleansheets'); if(eTCS) eTCS.textContent = tCS;
-const rL = (arr, k, el) => {
-const d = document.getElementById(el); if(!d)return; d.innerHTML='';
-arr.forEach((p,i) => {
-const v = window.getPlayerStat(p, k); if(v===0)return;
-const validName = (typeof p.name === 'string' && p.name.trim() !== '') ? p.name.trim() : '?';
-const img = p.image?`<img src="${p.image}" class="w-8 h-8 rounded-full object-cover shadow-sm">`:`<div class="w-8 h-8 rounded-full bg-brand-100 dark:bg-brand-900/50 text-brand-600 font-black flex items-center justify-center text-xs shadow-sm">${validName.charAt(0).toUpperCase()}</div>`;
-d.innerHTML+=`<tr class="border-b border-slate-100 dark:border-slate-800 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-900/50 transition"><td class="px-6 py-3 w-10 text-slate-400 font-black">${i+1}</td><td class="px-6 py-3 flex items-center gap-3">${img} <span class="font-bold text-xs text-slate-800 dark:text-slate-200">${validName}</span></td><td class="px-6 py-3 text-right font-black text-lg text-slate-900 dark:text-white">${v}</td></tr>`;
-});
-if(d.innerHTML==='') d.innerHTML='<tr><td colspan="3" class="px-6 py-5 text-center text-sm text-slate-500 font-medium">Sin registros</td></tr>';
+const rL = (arr, k, el, opts = null) => {
+    const d = document.getElementById(el); if (!d) return; d.innerHTML = '';
+    const valid = arr.map(p => ({ p, v: window.getPlayerStat(p, k) })).filter(x => x.v > 0);
+    const tbl = d.closest('table');
+
+    let podiumEl = document.getElementById(el + '-podium');
+    if (opts && tbl) {
+        if (!podiumEl) {
+            podiumEl = document.createElement('div');
+            podiumEl.id = el + '-podium';
+            tbl.parentNode.insertBefore(podiumEl, tbl);
+        }
+        if (valid.length === 0) {
+            podiumEl.innerHTML = '';
+            podiumEl.className = 'hidden';
+            tbl.classList.remove('hidden');
+        } else {
+            const top3 = valid.slice(0, 3);
+            const rest = valid.slice(3);
+            const slots = [];
+            if (top3[1]) slots.push({ item: top3[1], rank: 2, medal: '🥈', h: 'h-12', ring: 'ring-slate-300 dark:ring-slate-500', bar: 'from-slate-300 to-slate-400 dark:from-slate-600 dark:to-slate-700 text-slate-800 dark:text-white', avatar: 'w-12 h-12 text-base' });
+            if (top3[0]) slots.push({ item: top3[0], rank: 1, medal: '🥇', h: 'h-16', ring: 'ring-amber-400', bar: 'from-amber-400 to-yellow-500 text-slate-950', avatar: 'w-14 h-14 text-lg' });
+            if (top3[2]) slots.push({ item: top3[2], rank: 3, medal: '🥉', h: 'h-9', ring: 'ring-orange-400', bar: 'from-orange-400 to-amber-600 text-white', avatar: 'w-11 h-11 text-sm' });
+
+            podiumEl.className = 'px-4 pt-5 pb-3 border-b border-slate-100 dark:border-slate-800';
+            podiumEl.innerHTML = `
+                <div class="flex items-end justify-center gap-2.5 sm:gap-4">
+                    ${slots.map(s => {
+                        const pl = s.item.p;
+                        const fullName = (typeof pl.name === 'string' && pl.name.trim() !== '') ? pl.name.trim() : '?';
+                        const shortName = (pl.showAlias && pl.alias) ? pl.alias : fullName.split(' ')[0];
+                        const av = pl.image
+                            ? `<img src="${pl.image}" class="${s.avatar} rounded-2xl object-cover ring-2 ${s.ring} shadow-md bg-white dark:bg-slate-800">`
+                            : `<div class="${s.avatar} rounded-2xl bg-brand-100 dark:bg-brand-900/50 text-brand-600 dark:text-brand-300 font-black flex items-center justify-center ring-2 ${s.ring} shadow-md">${fullName.charAt(0).toUpperCase()}</div>`;
+                        return `
+                            <div onclick="window.openPlayerProfile('${pl.id}')" class="flex-1 max-w-[115px] flex flex-col items-center cursor-pointer group">
+                                <div class="relative mb-2 transition-transform group-hover:-translate-y-1">
+                                    ${av}
+                                    <span class="absolute -top-2 -right-2 text-base leading-none drop-shadow">${s.medal}</span>
+                                </div>
+                                <p class="text-[11px] font-black text-slate-800 dark:text-slate-100 truncate w-full text-center leading-tight">${shortName}</p>
+                                <p class="text-[10px] font-bold ${opts.color} mb-1.5">${s.item.v} ${opts.unit}</p>
+                                <div class="w-full ${s.h} rounded-t-xl bg-gradient-to-b ${s.bar} flex items-center justify-center shadow-inner">
+                                    <span class="text-lg font-black italic opacity-85">#${s.rank}</span>
+                                </div>
+                            </div>`;
+                    }).join('')}
+                </div>`;
+
+            if (rest.length === 0) {
+                tbl.classList.add('hidden');
+                return;
+            }
+            tbl.classList.remove('hidden');
+            rest.forEach((x, idx) => {
+                const p = x.p;
+                const validName = (typeof p.name === 'string' && p.name.trim() !== '') ? p.name.trim() : '?';
+                const img = p.image ? `<img src="${p.image}" class="w-8 h-8 rounded-full object-cover shadow-sm">` : `<div class="w-8 h-8 rounded-full bg-brand-100 dark:bg-brand-900/50 text-brand-600 font-black flex items-center justify-center text-xs shadow-sm">${validName.charAt(0).toUpperCase()}</div>`;
+                d.innerHTML += `<tr onclick="window.openPlayerProfile('${p.id}')" class="border-b border-slate-100 dark:border-slate-800 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-900/50 transition cursor-pointer"><td class="px-6 py-3 w-10 text-slate-400 font-black">${idx + 4}</td><td class="px-6 py-3 flex items-center gap-3">${img} <span class="font-bold text-xs text-slate-800 dark:text-slate-200">${validName}</span></td><td class="px-6 py-3 text-right font-black text-lg text-slate-900 dark:text-white">${x.v}</td></tr>`;
+            });
+            return;
+        }
+    }
+
+    valid.forEach((x, i) => {
+        const p = x.p;
+        const validName = (typeof p.name === 'string' && p.name.trim() !== '') ? p.name.trim() : '?';
+        const img = p.image ? `<img src="${p.image}" class="w-8 h-8 rounded-full object-cover shadow-sm">` : `<div class="w-8 h-8 rounded-full bg-brand-100 dark:bg-brand-900/50 text-brand-600 font-black flex items-center justify-center text-xs shadow-sm">${validName.charAt(0).toUpperCase()}</div>`;
+        const rankBadge = i === 0 ? '🥇' : (i === 1 ? '🥈' : (i === 2 ? '🥉' : (i + 1)));
+        d.innerHTML += `<tr onclick="window.openPlayerProfile('${p.id}')" class="border-b border-slate-100 dark:border-slate-800 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-900/50 transition cursor-pointer"><td class="px-6 py-3 w-10 text-slate-400 font-black">${rankBadge}</td><td class="px-6 py-3 flex items-center gap-3">${img} <span class="font-bold text-xs text-slate-800 dark:text-slate-200">${validName}</span></td><td class="px-6 py-3 text-right font-black text-lg text-slate-900 dark:text-white">${x.v}</td></tr>`;
+    });
+    if (d.innerHTML === '') d.innerHTML = '<tr><td colspan="3" class="px-6 py-5 text-center text-sm text-slate-500 font-medium">Sin registros</td></tr>';
 };
-rL([...pL].sort((a,b)=>window.getPlayerStat(b, 'goals')-window.getPlayerStat(a, 'goals')).slice(0,4), 'goals', 'top-scorers-list');
-rL([...pL].sort((a,b)=>window.getPlayerStat(b, 'assists')-window.getPlayerStat(a, 'assists')).slice(0,4), 'assists', 'top-assists-list');
-rL([...pL].sort((a,b)=>window.getPlayerStat(b, 'goals')-window.getPlayerStat(a, 'goals')).slice(0,5), 'goals', 'stats-scorers-list');
-rL([...pL].sort((a,b)=>window.getPlayerStat(b, 'assists')-window.getPlayerStat(a, 'assists')).slice(0,5), 'assists', 'stats-assists-list');
-rL([...pL].sort((a,b)=>window.getPlayerStat(b, 'games')-window.getPlayerStat(a, 'games')).slice(0,5), 'games', 'stats-games-list');
+rL([...pL].sort((a, b) => window.getPlayerStat(b, 'goals') - window.getPlayerStat(a, 'goals')).slice(0, 4), 'goals', 'top-scorers-list');
+rL([...pL].sort((a, b) => window.getPlayerStat(b, 'assists') - window.getPlayerStat(a, 'assists')).slice(0, 4), 'assists', 'top-assists-list');
+rL([...pL].sort((a, b) => window.getPlayerStat(b, 'goals') - window.getPlayerStat(a, 'goals')).slice(0, 6), 'goals', 'stats-scorers-list', { unit: 'goles', color: 'text-emerald-600 dark:text-emerald-400' });
+rL([...pL].sort((a, b) => window.getPlayerStat(b, 'assists') - window.getPlayerStat(a, 'assists')).slice(0, 6), 'assists', 'stats-assists-list', { unit: 'asist.', color: 'text-sky-600 dark:text-sky-400' });
+rL([...pL].sort((a, b) => window.getPlayerStat(b, 'games') - window.getPlayerStat(a, 'games')).slice(0, 6), 'games', 'stats-games-list', { unit: 'PJ', color: 'text-brand-600 dark:text-brand-400' });
 let w=0, d=0, l=0, gf=0, ga=0;
 list.forEach(m => {
 if(['finished', 'forfait', 'archived'].includes(m.status)){
