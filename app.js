@@ -2176,44 +2176,149 @@ const chartConfig = { type: 'doughnut', data: { labels: labels.length ? labels :
 ['expenses-donut-chart-dash', 'expenses-donut-chart-fin'].forEach(id => { const canvas = document.getElementById(id); if (canvas) window.donutCharts.push(new Chart(canvas, chartConfig)); });
 };
 window.renderMatches = function() {
-if (typeof window.renderMatchesTicker === 'function') window.renderMatchesTicker();
-const grid = document.getElementById('matches-grid'); if(!grid) return; grid.innerHTML = '';
-let list = (window.matches || []).filter(m => m && m.status !== 'archived'); if(window.currentFilter !== 'all') list = list.filter(m => m.modality === window.currentFilter); if(window.currentSeason !== 'all') list = list.filter(m => m.season === window.currentSeason);
-list.sort((a,b) => new Date(b.date) - new Date(a.date));
-if(list.length === 0) { grid.innerHTML = '<div class="col-span-full text-center py-10 text-slate-500 bg-white dark:bg-darkcard rounded-2xl border border-slate-200 dark:border-slate-800">No hay partidos registrados</div>'; return; }
-list.forEach(m => {
-const tStr = typeof window.formatMatchTime === 'function' ? window.formatMatchTime(m.time) : (m.time || '');
-const dStr = new Date(m.date+'T12:00:00').toLocaleDateString('es-ES', { weekday:'short', day:'numeric', month:'short' }) + (tStr ? ` · ${tStr}` : ''); const isF11 = m.modality === 'f11';
-const tBadge = `<span class="text-[9px] font-black px-2 py-1 rounded-lg shadow-sm ${isF11?'bg-blue-500 text-white':'bg-green-500 text-white'}">F${isF11?11:7}</span> <span class="text-[9px] font-bold px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 ml-1"><i class="fas fa-trophy mr-1 text-slate-400"></i>${m.tournament||'Amistoso'}</span>`;
-const sBadge = m.season ? `<span class="text-[9px] font-bold px-2 py-1 rounded-lg bg-brand-50 dark:bg-brand-900/30 text-brand-600 dark:text-brand-400 ml-1">T.${m.season}</span>` : '';
-const kBadge = m.kit==='white_blue' ? `<span class="text-[9px] font-bold px-2 py-1 rounded-lg bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 shadow-sm ml-1"><i class="fas fa-tshirt text-blue-500"></i> B/A</span>` : `<span class="text-[9px] font-bold px-2 py-1 rounded-lg bg-slate-900 text-white shadow-sm ml-1"><i class="fas fa-tshirt text-slate-400"></i> Negra</span>`;
-let stat='', scor='', btn='', resBorder='';
-if(m.status==='pending') { stat=`<span class="bg-yellow-100 dark:bg-yellow-900/30 text-yellow-600 dark:text-yellow-500 text-[10px] font-black tracking-widest uppercase px-2 py-1 rounded-lg"><i class="far fa-clock mr-1"></i>Por Jugar</span>`; scor=`<div class="text-3xl font-black text-slate-200 dark:text-slate-800 italic">VS</div>`; }
-else if (m.status==='forfait') { stat=`<span class="bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 text-[10px] font-black tracking-widest uppercase px-2 py-1 rounded-lg"><i class="fas fa-gavel mr-1"></i>Forfait</span>`; scor=`<div class="flex items-center gap-4"><span class="text-4xl font-black text-green-500">3</span><span class="text-slate-300 dark:text-slate-700 font-bold">-</span><span class="text-4xl font-black text-slate-800 dark:text-slate-400">0</span></div>`; resBorder='border-green-300 dark:border-green-700/50 bg-green-50/50 dark:bg-green-900/10'; btn=`<button onclick="window.exportMatchResult('${m.id}')" class="mt-2 w-full py-2.5 bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 rounded-xl text-xs font-bold transition flex justify-center items-center gap-2"><i class="fas fa-share-alt"></i> Compartir Resultado</button>`; }
-else { stat=`<span class="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-black tracking-widest uppercase px-2 py-1 rounded-lg"><i class="fas fa-check mr-1"></i>Final</span>`; let col = 'text-slate-500'; const usI=parseInt(m.goalsUs), thI=parseInt(m.goalsThem); if(usI>thI){ col='text-green-500'; resBorder='border-green-300 dark:border-green-700/50 bg-green-50/50 dark:bg-green-900/10'; } else if(usI<thI){ col='text-red-500'; resBorder='border-red-300 dark:border-red-700/50 bg-red-50/50 dark:bg-red-900/10'; } else { col='text-amber-500'; resBorder='border-amber-300 dark:border-amber-700/50 bg-amber-50/50 dark:bg-amber-900/10'; } scor=`<div class="flex items-center gap-4"><span class="text-4xl font-black ${col}">${m.goalsUs}</span><span class="text-slate-300 dark:text-slate-700 font-bold">-</span><span class="text-4xl font-black text-slate-800 dark:text-slate-200">${m.goalsThem}</span></div>`; btn=`<button onclick="window.exportMatchResult('${m.id}')" class="mt-2 w-full py-2.5 bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 rounded-xl text-xs font-bold transition flex justify-center items-center gap-2"><i class="fas fa-share-alt"></i> Compartir Resultado</button>`; }
-let evs='';
-if(m.events && m.events.length>0 && m.status !== 'forfait') {
-const g = m.events.filter(e=>['goals','penalty','freekick'].includes(e.type));
-if(g.length>0) evs += `<p class="text-[10px] font-bold text-slate-500 dark:text-slate-400 mt-3 text-center"><i class="fas fa-futbol text-green-500 mr-1"></i> ` + g.map(x=>{ const p = window.players.find(y=>y.id===x.playerId); return (p?(p.name||'').split(' ')[0]:'?') + (x.type==='penalty'?' 🎯':x.type==='freekick'?' 👟':''); }).join(', ') + `</p>`;
-}
-if(m.status==='finished'&&m.mvp) { const p=window.players.find(x=>x.id===m.mvp); if(p) evs+=`<p class="text-[10px] font-black tracking-widest uppercase text-yellow-600 dark:text-yellow-500 mt-2 text-center bg-yellow-50 dark:bg-yellow-900/10 inline-block px-3 py-1 rounded-full"><i class="fas fa-star mr-1"></i>MVP: ${(p.name||'').split(' ')[0]}</p>`; }
-let loc=''; if(m.location) loc=m.location.startsWith('http')?`<a href="${m.location}" target="_blank" class="text-brand-500 hover:underline flex items-center justify-center gap-1 text-[10px] font-bold uppercase tracking-widest mt-1"><i class="fas fa-map-marker-alt"></i> Ver Mapa</a>`:`<p class="text-slate-400 flex items-center justify-center gap-1 text-[10px] font-bold uppercase tracking-widest mt-1"><i class="fas fa-map-marker-alt"></i> ${m.location.substring(0,25)}</p>`;
-let nS='#ffffff', nA='#0284c7', nSh='#111827', nSo='#111827', nAc2='#111827'; if (m.kit === 'black') { nS='#050505'; nA='#050505'; nAc2=null; nSh='#050505'; nSo='#050505'; }
-grid.innerHTML += `
-<div class="bg-white dark:bg-darkcard rounded-2xl shadow-soft dark:shadow-soft-dark border border-slate-200 dark:border-slate-800 p-6 flex flex-col transition-all hover:-translate-y-1 hover:shadow-lg">
-<div class="flex justify-between items-start mb-5"><div class="flex flex-wrap items-center gap-1">${stat} ${tBadge} ${sBadge} ${kBadge}</div><div class="admin-only flex gap-2"><button onclick="window.editMatch('${m.id}')" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-brand-500 hover:bg-brand-50 hover:text-brand-600 transition"><i class="fas fa-edit"></i></button><button onclick="window.deleteMatch('${m.id}')" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-red-400 hover:bg-red-50 hover:text-red-500 transition"><i class="fas fa-trash"></i></button></div></div>
-<div class="flex flex-col items-center justify-center py-4 mb-4 border-y border-slate-100 dark:border-slate-800 ${resBorder}">
-<div class="text-center mb-5"><p class="text-[11px] text-slate-500 font-black tracking-widest uppercase">${dStr}</p>${loc}</div>
-<div class="flex items-center justify-between w-full">
-<div class="text-center w-1/3 flex flex-col items-center"><div class="w-12 h-16 mb-2">${window.generateKitSVG(nS,nA,nSh,nSo,nAc2)}</div><p class="font-black text-slate-900 dark:text-white text-[10px] uppercase tracking-widest">NISUS</p></div>
-<div class="w-1/3 flex justify-center">${scor}</div>
-<div class="text-center w-1/3 flex flex-col items-center"><div class="w-12 h-16 mb-2">${window.generateKitSVG(m.oppColor||'#ff0000', m.oppColor||'#ff0000', m.oppShorts||m.oppColor||'#ff0000', m.oppSocks||m.oppColor||'#ff0000')}</div><p class="font-black text-slate-900 dark:text-white text-[10px] uppercase tracking-widest truncate w-full" title="${m.opponent}">${m.opponent}</p></div>
-</div>
-<div class="text-center mt-2">${evs}</div>
-</div>
-${btn}<button onclick="window.editMatch('${m.id}')" class="mt-2 w-full py-2.5 bg-slate-50 dark:bg-slate-800/50 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-xl text-xs font-bold transition flex justify-center items-center gap-2 border border-slate-200 dark:border-slate-700"><i class="fas fa-list-ul"></i> Detalles</button>
-</div>`;
-});
+    if (typeof window.renderMatchesTicker === 'function') window.renderMatchesTicker();
+    const grid = document.getElementById('matches-grid'); if (!grid) return; grid.innerHTML = '';
+    let list = (window.matches || []).filter(m => m && m.status !== 'archived');
+    if (window.currentFilter !== 'all') list = list.filter(m => m.modality === window.currentFilter);
+    if (window.currentSeason !== 'all') list = list.filter(m => m.season === window.currentSeason);
+    list.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+
+    if (list.length === 0) {
+        grid.innerHTML = '<div class="col-span-full text-center py-10 text-slate-500 bg-white dark:bg-darkcard rounded-2xl border border-slate-200 dark:border-slate-800">No hay partidos registrados</div>';
+        return;
+    }
+
+    list.forEach(m => {
+        const tStr = typeof window.formatMatchTime === 'function' ? window.formatMatchTime(m.time) : (m.time || '');
+        const dStr = m.date ? new Date(m.date + 'T12:00:00').toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' }) : 'Por definir';
+        const isF11 = m.modality === 'f11';
+
+        const modBadge = `<span class="text-[9px] font-black px-2 py-0.5 rounded-md ${isF11 ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/25' : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25'}">F${isF11 ? 11 : 7}</span>`;
+        const tourneyTxt = [m.tournament || 'Amistoso', m.matchday ? `J${m.matchday}` : '', m.season ? `T.${m.season}` : ''].filter(Boolean).join(' · ');
+
+        let topBar = 'from-brand-500 to-sky-400';
+        let statusPill = `<span class="inline-flex items-center gap-1 bg-sky-50 dark:bg-sky-900/30 text-sky-600 dark:text-sky-400 border border-sky-200/80 dark:border-sky-800/50 text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full"><i class="far fa-clock"></i> Por Jugar</span>`;
+        let scoreBoxCls = 'bg-slate-50/90 dark:bg-slate-900/60 border-slate-200/80 dark:border-slate-800';
+        let scor = `<div class="px-3 py-1 rounded-full bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-sport text-2xl font-black italic tracking-wider">VS</div>`;
+        let isFinished = false;
+
+        if (m.status === 'forfait') {
+            isFinished = true;
+            topBar = 'from-purple-500 to-emerald-500';
+            statusPill = `<span class="inline-flex items-center gap-1 bg-purple-50 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 border border-purple-200/80 dark:border-purple-800/50 text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full"><i class="fas fa-gavel"></i> Forfait</span>`;
+            scoreBoxCls = 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-200/70 dark:border-emerald-900/40';
+            scor = `<div class="flex items-center gap-2.5"><span class="font-sport text-5xl font-black text-emerald-500 leading-none">3</span><span class="text-slate-300 dark:text-slate-700 font-black text-xl">-</span><span class="font-sport text-5xl font-black text-slate-400 leading-none">0</span></div>`;
+        } else if (m.status === 'finished') {
+            isFinished = true;
+            const usI = parseInt(m.goalsUs) || 0, thI = parseInt(m.goalsThem) || 0;
+            let usCol = 'text-amber-500';
+            if (usI > thI) {
+                usCol = 'text-emerald-500';
+                topBar = 'from-emerald-500 to-green-400';
+                statusPill = `<span class="inline-flex items-center gap-1 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-800/50 text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full"><i class="fas fa-check-circle"></i> Victoria</span>`;
+                scoreBoxCls = 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-200/70 dark:border-emerald-900/40';
+            } else if (usI < thI) {
+                usCol = 'text-red-500';
+                topBar = 'from-red-500 to-rose-400';
+                statusPill = `<span class="inline-flex items-center gap-1 bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 border border-red-200/80 dark:border-red-800/50 text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full"><i class="fas fa-times-circle"></i> Derrota</span>`;
+                scoreBoxCls = 'bg-red-50/50 dark:bg-red-950/20 border-red-200/70 dark:border-red-900/40';
+            } else {
+                topBar = 'from-amber-400 to-orange-400';
+                statusPill = `<span class="inline-flex items-center gap-1 bg-amber-50 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 border border-amber-200/80 dark:border-amber-800/50 text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full"><i class="fas fa-equals"></i> Empate</span>`;
+                scoreBoxCls = 'bg-amber-50/50 dark:bg-amber-950/20 border-amber-200/70 dark:border-amber-900/40';
+            }
+            scor = `<div class="flex items-center gap-2.5"><span class="font-sport text-5xl font-black ${usCol} leading-none">${usI}</span><span class="text-slate-300 dark:text-slate-700 font-black text-xl">-</span><span class="font-sport text-5xl font-black text-slate-800 dark:text-slate-200 leading-none">${thI}</span></div>`;
+        }
+
+        let scorersHtml = '';
+        if (m.events && m.events.length > 0 && m.status !== 'forfait') {
+            const g = m.events.filter(e => ['goals', 'penalty', 'freekick'].includes(e.type));
+            if (g.length > 0) {
+                const names = g.map(x => {
+                    const p = (window.players || []).find(y => y.id === x.playerId);
+                    const nm = p ? (p.showAlias && p.alias ? p.alias : (p.name || '').split(' ')[0]) : '?';
+                    return nm + (x.type === 'penalty' ? ' (P)' : x.type === 'freekick' ? ' (TL)' : '');
+                }).join(', ');
+                scorersHtml = `<p class="text-[11px] font-bold text-slate-600 dark:text-slate-300 text-center leading-snug"><i class="fas fa-futbol text-emerald-500 mr-1.5"></i>${names}</p>`;
+            }
+        }
+
+        let mvpHtml = '';
+        if (m.status === 'finished' && m.mvp) {
+            const p = (window.players || []).find(x => x.id === m.mvp);
+            if (p) {
+                const mvpNm = p.showAlias && p.alias ? p.alias : (p.name || '').split(' ')[0];
+                mvpHtml = `<span class="inline-flex items-center gap-1.5 text-[10px] font-black tracking-wider uppercase text-amber-700 dark:text-amber-400 bg-amber-100/80 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-800/50 px-3 py-1 rounded-full"><i class="fas fa-star text-amber-500"></i>MVP: ${mvpNm}</span>`;
+            }
+        }
+
+        const extraInfo = (scorersHtml || mvpHtml)
+            ? `<div class="mt-3.5 pt-3 border-t border-slate-200/70 dark:border-slate-700/60 flex flex-col items-center gap-2">${scorersHtml}${mvpHtml}</div>`
+            : '';
+
+        let loc = '';
+        if (m.location) {
+            loc = m.location.startsWith('http')
+                ? `<a href="${m.location}" target="_blank" onclick="event.stopPropagation()" class="inline-flex items-center gap-1 text-brand-600 dark:text-brand-400 hover:underline text-[10px] font-bold"><i class="fas fa-map-marker-alt"></i> Mapa</a>`
+                : `<span class="inline-flex items-center gap-1 text-slate-400 text-[10px] font-bold truncate max-w-[160px]"><i class="fas fa-map-marker-alt"></i> ${m.location}</span>`;
+        }
+
+        let nS = '#ffffff', nA = '#0284c7', nSh = '#111827', nSo = '#111827', nAc2 = '#111827';
+        if (m.kit === 'black') { nS = '#050505'; nA = '#050505'; nAc2 = null; nSh = '#050505'; nSo = '#050505'; }
+        const kitLbl = m.kit === 'black' ? 'Negra' : 'B/A';
+
+        const actionsHtml = isFinished
+            ? `<div class="grid grid-cols-2 gap-2 mt-4">
+                <button onclick="window.exportMatchResult('${m.id}')" class="py-2.5 bg-brand-50 dark:bg-brand-900/25 text-brand-700 dark:text-brand-300 hover:bg-brand-100 dark:hover:bg-brand-900/40 rounded-xl text-xs font-bold transition flex justify-center items-center gap-1.5 border border-brand-200/70 dark:border-brand-800/50"><i class="fas fa-share-alt"></i> Compartir</button>
+                <button onclick="window.editMatch('${m.id}')" class="py-2.5 bg-slate-100 dark:bg-slate-800/70 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold transition flex justify-center items-center gap-1.5"><i class="fas fa-list-ul"></i> Detalles</button>
+               </div>`
+            : `<button onclick="window.editMatch('${m.id}')" class="mt-4 w-full py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-bold transition flex justify-center items-center gap-2 shadow-sm"><i class="fas fa-clipboard-list"></i> Abrir Pizarra y Detalles</button>`;
+
+        grid.innerHTML += `
+        <div class="bg-white dark:bg-darkcard rounded-2xl shadow-soft dark:shadow-soft-dark border border-slate-200 dark:border-slate-800 p-5 pt-6 flex flex-col relative overflow-hidden transition-all hover:-translate-y-1 hover:shadow-lg">
+            <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r ${topBar}"></div>
+
+            <div class="flex justify-between items-start gap-2 mb-3.5">
+                <div class="min-w-0">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        ${statusPill}
+                        ${modBadge}
+                    </div>
+                    <p class="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-1.5 truncate"><i class="fas fa-trophy text-amber-500/80 mr-1"></i>${tourneyTxt}</p>
+                </div>
+                <div class="admin-only flex gap-1.5 shrink-0">
+                    <button onclick="window.editMatch('${m.id}')" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-brand-500 hover:bg-brand-50 hover:text-brand-600 transition"><i class="fas fa-edit text-xs"></i></button>
+                    <button onclick="window.deleteMatch('${m.id}')" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-red-400 hover:bg-red-50 hover:text-red-500 transition"><i class="fas fa-trash text-xs"></i></button>
+                </div>
+            </div>
+
+            <div class="rounded-2xl border p-4 flex-1 flex flex-col justify-center ${scoreBoxCls}">
+                <div class="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 mb-4">
+                    <span class="text-[11px] font-black text-slate-600 dark:text-slate-300 uppercase tracking-wider">${dStr}</span>
+                    ${tStr ? `<span class="text-[10px] font-black text-brand-600 dark:text-brand-400 bg-brand-50 dark:bg-brand-900/30 px-2 py-0.5 rounded-md"><i class="far fa-clock mr-1"></i>${tStr}</span>` : ''}
+                    ${loc}
+                </div>
+
+                <div class="flex items-center justify-between gap-2 w-full">
+                    <div class="flex flex-col items-center w-[34%]">
+                        <div class="w-11 h-14 mb-1.5">${window.generateKitSVG(nS, nA, nSh, nSo, nAc2)}</div>
+                        <p class="font-black text-slate-900 dark:text-white text-[11px] uppercase tracking-wider">NISUS FC</p>
+                        <span class="text-[9px] font-bold text-slate-400 mt-0.5">${kitLbl}</span>
+                    </div>
+                    <div class="w-[32%] flex justify-center">${scor}</div>
+                    <div class="flex flex-col items-center w-[34%]">
+                        <div class="w-11 h-14 mb-1.5">${window.generateKitSVG(m.oppColor || '#ff0000', m.oppColor || '#ff0000', m.oppShorts || m.oppColor || '#ff0000', m.oppSocks || m.oppColor || '#ff0000')}</div>
+                        <p class="font-black text-slate-900 dark:text-white text-[11px] uppercase tracking-wider text-center truncate w-full" title="${m.opponent}">${m.opponent}</p>
+                        <span class="text-[9px] font-bold text-slate-400 mt-0.5">Rival</span>
+                    </div>
+                </div>
+
+                ${extraInfo}
+            </div>
+
+            ${actionsHtml}
+        </div>`;
+    });
 };
 window.renderBirthdaysAvailability = function() {
 const allPlayers = (window.players || []).filter(p => p && !p.isStaff);
