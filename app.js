@@ -917,7 +917,113 @@ window.currentLineup[idx].x=nrst.x; window.currentLineup[idx].y=nrst.y;
 }
 window.draggedElement=null; window.drawTacticalBoard();
 };
-window.exportPitchImage = function() { const p = document.getElementById('tactical-pitch'); if(!p)return; const ob = p.style.borderRadius; p.style.borderRadius='0px'; html2canvas(p, {backgroundColor:'#22c55e', scale:2}).then(c => { const a = document.createElement('a'); a.download = `Alineacion_NISUS_vs_${document.getElementById('m-opponent').value||'Partido'}.png`; a.href = c.toDataURL('image/png'); a.click(); p.style.borderRadius=ob; window.showToast("Pizarra exportada"); }).catch(e => { p.style.borderRadius=ob; window.showToast("Error",true); }); };
+window.exportPitchImage = async function() {
+    const p = document.getElementById('tactical-pitch');
+    if (!p) return;
+
+    window.showToast("Generando póster de alineación...");
+    const ob = p.style.borderRadius;
+    const slots = p.querySelectorAll('.formation-slot');
+    slots.forEach(s => s.style.visibility = 'hidden');
+    p.style.borderRadius = '0px';
+
+    let wrapper = null;
+    try {
+        const pitchCanvas = await html2canvas(p, {
+            backgroundColor: '#16a34a',
+            scale: 2,
+            useCORS: true,
+            allowTaint: true
+        });
+        const pitchDataUrl = pitchCanvas.toDataURL('image/png');
+
+        p.style.borderRadius = ob;
+        slots.forEach(s => s.style.visibility = '');
+
+        const opponent = document.getElementById('m-opponent')?.value?.trim() || 'Rival';
+        const tournament = document.getElementById('m-tournament')?.value?.trim() || 'Partido Oficial';
+        const matchday = document.getElementById('m-matchday')?.value?.trim() || '';
+        const modality = document.getElementById('m-modality')?.value === 'f7' ? 'FÚTBOL 7' : 'FÚTBOL 11';
+        const formation = document.getElementById('m-formation')?.value || '';
+        const dateVal = document.getElementById('m-date')?.value || '';
+        const timeVal = document.getElementById('m-time')?.value || '';
+        const oppColor = document.getElementById('m-opp-shirt')?.value || '#ef4444';
+
+        const dStr = dateVal ? new Date(dateVal + 'T12:00:00').toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' }).toUpperCase() : '';
+        const tStr = typeof window.formatMatchTime === 'function' ? window.formatMatchTime(timeVal) : timeVal;
+        const metaLine = [dStr, tStr, modality].filter(Boolean).join(' · ');
+
+        const benchPlayers = [];
+        const staffList = [];
+        (window.currentLineup || []).forEach(l => {
+            const pl = (window.players || []).find(x => x && x.id === l.playerId);
+            if (!pl) return;
+            const label = pl.showAlias && pl.alias ? pl.alias : (pl.name || '').split(' ')[0];
+            if (pl.isStaff) staffList.push(label);
+            else if (l.x === null || l.y === null) benchPlayers.push(`${pl.number ? '#' + pl.number + ' ' : ''}${label}`);
+        });
+
+        wrapper = document.createElement('div');
+        wrapper.style.cssText = 'position:fixed; left:-9999px; top:0; width:460px; padding:26px 22px 42px; background:linear-gradient(155deg, #020617 0%, #082f49 52%, #0f172a 100%); border:2px solid rgba(56,189,248,0.4); border-radius:24px; color:#ffffff; font-family:inherit; overflow:hidden; box-sizing:border-box;';
+        wrapper.innerHTML = `
+            <div style="position:absolute; top:0; left:0; right:0; height:5px; background:linear-gradient(90deg, #0ea5e9, #38bdf8, #facc15);"></div>
+            <div style="position:relative; z-index:2; text-align:center;">
+                <span style="display:inline-block; padding:4px 12px; border-radius:9999px; font-size:9px; font-weight:900; letter-spacing:0.22em; text-transform:uppercase; background:rgba(14,165,233,0.22); border:1px solid rgba(56,189,248,0.45); color:#7dd3fc;">ALINEACIÓN TITULAR</span>
+                <p style="font-size:12px; font-weight:900; text-transform:uppercase; letter-spacing:0.15em; margin:8px 0 2px; color:#ffffff;">${tournament}${matchday ? ` · J${matchday}` : ''}</p>
+                ${metaLine ? `<p style="font-size:9px; font-weight:700; text-transform:uppercase; letter-spacing:0.14em; color:rgba(203,213,225,0.8); margin:0 0 14px;">${metaLine}</p>` : '<div style="height:10px;"></div>'}
+
+                <div style="display:flex; align-items:center; justify-content:space-between; background:rgba(15,23,42,0.7); border:1px solid rgba(255,255,255,0.12); border-radius:16px; padding:10px 14px; margin-bottom:14px;">
+                    <div style="display:flex; align-items:center; gap:8px; width:40%;">
+                        <div style="width:34px; height:34px; border-radius:9999px; background:#ffffff; padding:3px; display:flex; align-items:center; justify-content:center; overflow:hidden; flex-shrink:0;">
+                            <img src="escudo.png" style="width:100%; height:100%; object-fit:cover;" onerror="this.style.display='none'">
+                        </div>
+                        <span style="font-size:11px; font-weight:900; text-transform:uppercase; letter-spacing:0.06em; text-align:left;">NISUS FC</span>
+                    </div>
+                    <div style="text-align:center;">
+                        <span style="font-size:11px; font-weight:900; font-style:italic; color:#facc15; display:block;">VS</span>
+                        ${formation ? `<span style="font-size:9px; font-weight:900; color:#7dd3fc; background:rgba(14,165,233,0.2); padding:2px 7px; border-radius:6px; display:inline-block; margin-top:2px;">${formation}</span>` : ''}
+                    </div>
+                    <div style="display:flex; align-items:center; justify-content:flex-end; gap:8px; width:40%;">
+                        <span style="font-size:11px; font-weight:900; text-transform:uppercase; letter-spacing:0.06em; text-align:right; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${opponent}</span>
+                        <div style="width:34px; height:34px; border-radius:9999px; background:${oppColor}; border:2px solid rgba(255,255,255,0.35); display:flex; align-items:center; justify-content:center; font-size:14px; font-weight:900; color:#ffffff; flex-shrink:0;">${opponent.charAt(0).toUpperCase()}</div>
+                    </div>
+                </div>
+
+                <div style="border-radius:16px; overflow:hidden; border:2px solid rgba(255,255,255,0.2); box-shadow:0 12px 28px rgba(0,0,0,0.45);">
+                    <img src="${pitchDataUrl}" style="width:100%; display:block;">
+                </div>
+
+                ${benchPlayers.length > 0 ? `
+                    <div style="margin-top:12px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); border-radius:12px; padding:9px 12px; text-align:left;">
+                        <p style="font-size:8px; font-weight:900; letter-spacing:0.22em; text-transform:uppercase; color:#7dd3fc; margin:0 0 4px;">SUPLENTES</p>
+                        <p style="font-size:10px; font-weight:700; color:#e2e8f0; margin:0; line-height:1.45;">${benchPlayers.join(' · ')}</p>
+                    </div>` : ''}
+
+                ${staffList.length > 0 ? `
+                    <p style="font-size:9px; font-weight:800; color:#cbd5e1; margin:8px 0 0; text-transform:uppercase; letter-spacing:0.12em;">DT / CT: ${staffList.join(' · ')}</p>` : ''}
+            </div>
+            <p style="position:absolute; bottom:12px; left:0; right:0; text-align:center; font-size:8px; font-weight:900; letter-spacing:0.32em; text-transform:uppercase; color:rgba(148,163,184,0.7); margin:0;">NISUS FC · DÍA DE PARTIDO</p>
+        `;
+
+        document.body.appendChild(wrapper);
+
+        const imgs = Array.from(wrapper.querySelectorAll('img'));
+        await Promise.all(imgs.map(img => img.complete ? Promise.resolve() : new Promise(res => { img.onload = res; img.onerror = res; })));
+
+        const posterCanvas = await html2canvas(wrapper, { backgroundColor: null, scale: 2.5, useCORS: true, allowTaint: true });
+        const a = document.createElement('a');
+        a.download = `Alineacion_NISUS_vs_${opponent.replace(/\s+/g, '_')}.png`;
+        a.href = posterCanvas.toDataURL('image/png');
+        a.click();
+        window.showToast("Póster de alineación exportado");
+    } catch (e) {
+        p.style.borderRadius = ob;
+        slots.forEach(s => s.style.visibility = '');
+        window.showToast("Error al exportar pizarra", true);
+    } finally {
+        if (wrapper && wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
+    }
+};
 window.newAttendance = function() { document.getElementById('attendance-form').reset(); document.getElementById('a-id').value = ''; document.getElementById('a-date').value = new Date().toISOString().split('T')[0]; window.currentAttendees=[]; window.renderAttendanceChecklist(); window.updateAdminUI(); window.showSection('attendanceForm'); };
 window.renderAttendanceChecklist = function() {
 const c = document.getElementById('a-players-list'); if(!c)return; c.innerHTML='';
