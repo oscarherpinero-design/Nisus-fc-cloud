@@ -144,6 +144,30 @@
             font-variant-numeric: tabular-nums;
         }
     </style>
+<style>
+        html {
+            scroll-behavior: smooth;
+            -webkit-tap-highlight-color: transparent;
+        }
+        button, a, [onclick] {
+            touch-action: manipulation;
+        }
+        button:not(:disabled), a[class*="rounded-"] {
+            transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+        }
+        button:not(:disabled):active {
+            transform: scale(0.96);
+        }
+        header.sticky, header.fixed, nav.sticky.top-0 {
+            backdrop-filter: blur(12px) saturate(150%);
+            -webkit-backdrop-filter: blur(12px) saturate(150%);
+        }
+        @media (max-width: 767px) {
+            main {
+                padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)) !important;
+            }
+        }
+    </style>    
 </head>
 <body class="bg-slate-100 text-slate-800 dark:bg-darkbg dark:text-slate-200 transition-colors duration-300">
 
