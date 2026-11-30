@@ -2913,31 +2913,95 @@ window.deleteInventoryItem = function(id) {
 
 window.renderInventory = function() {
     const grid = document.getElementById('inventory-grid'); if (!grid) return; grid.innerHTML = '';
-    const icons = { 'Balones': 'fa-futbol text-slate-800 dark:text-white', 'Petos': 'fa-tshirt text-brand-500', 'Conos': 'fa-exclamation-triangle text-orange-500', 'Médico': 'fa-medkit text-red-500', 'Otro': 'fa-box-open text-slate-500' };
-    if (window.inventory.length === 0) { grid.innerHTML = '<div class="col-span-full text-center text-slate-500 py-10 bg-white dark:bg-darkcard rounded-2xl border border-slate-200 dark:border-slate-800">No hay utilería registrada</div>'; return; }
-    window.inventory.sort((a, b) => a.category.localeCompare(b.category)).forEach(i => {
-        const stock = (i.total || 0) - (i.lost || 0);
-        const stockColor = stock === 0 ? 'text-red-500' : (stock < (i.total / 2) ? 'text-orange-500' : 'text-green-500');
-        const icon = icons[i.category] || icons['Otro'];
+
+    const catStyles = {
+        'Balones': { icon: 'fa-futbol', bg: 'bg-slate-900/10 dark:bg-white/10 text-slate-800 dark:text-white' },
+        'Petos': { icon: 'fa-tshirt', bg: 'bg-brand-500/15 text-brand-600 dark:text-brand-400' },
+        'Conos': { icon: 'fa-exclamation-triangle', bg: 'bg-orange-500/15 text-orange-600 dark:text-orange-400' },
+        'Médico': { icon: 'fa-medkit', bg: 'bg-red-500/15 text-red-600 dark:text-red-400' },
+        'Otro': { icon: 'fa-box-open', bg: 'bg-slate-500/15 text-slate-600 dark:text-slate-300' }
+    };
+
+    if (!window.inventory || window.inventory.length === 0) {
+        grid.innerHTML = '<div class="col-span-full text-center text-slate-500 py-10 bg-white dark:bg-darkcard rounded-2xl border border-slate-200 dark:border-slate-800">No hay utilería registrada</div>';
+        return;
+    }
+
+    const delCls = window.isAdmin ? '' : 'force-hidden';
+
+    [...window.inventory].sort((a, b) => (a.category || '').localeCompare(b.category || '')).forEach(i => {
+        const total = Math.max(0, parseInt(i.total) || 0);
+        const lost = Math.max(0, parseInt(i.lost) || 0);
+        const stock = Math.max(0, total - lost);
+        const pct = total > 0 ? Math.min(100, Math.round((stock / total) * 100)) : 0;
+
+        let topBar = 'from-emerald-500 to-green-400';
+        let barColor = 'bg-emerald-500';
+        let stockColor = 'text-emerald-600 dark:text-emerald-400';
+        let healthPill = `<span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800/50">${pct}% disp.</span>`;
+
+        if (stock === 0) {
+            topBar = 'from-red-500 to-rose-400';
+            barColor = 'bg-red-500';
+            stockColor = 'text-red-500';
+            healthPill = `<span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 border border-red-200/70 dark:border-red-800/50">Agotado</span>`;
+        } else if (pct < 50) {
+            topBar = 'from-amber-400 to-orange-500';
+            barColor = 'bg-amber-400';
+            stockColor = 'text-amber-600 dark:text-amber-400';
+            healthPill = `<span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 border border-amber-200/70 dark:border-amber-800/50">${pct}% disp.</span>`;
+        }
+
+        const st = catStyles[i.category] || catStyles['Otro'];
         const custodian = i.custodianId ? (window.players || []).find(p => p && p.id === i.custodianId) : null;
-        const custodianHtml = custodian
-            ? `<div class="mt-3 flex items-center gap-2 bg-brand-50 dark:bg-brand-900/20 text-brand-700 dark:text-brand-300 px-3 py-2 rounded-xl border border-brand-200 dark:border-brand-800/40 text-xs font-bold"><i class="fas fa-user-check text-brand-500"></i><span class="truncate">Lo tiene: ${custodian.name}</span></div>`
-            : `<div class="mt-3 flex items-center gap-2 bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold"><i class="fas fa-warehouse text-slate-400"></i><span>En el Club</span></div>`;
+
+        let custodianHtml = '';
+        if (custodian) {
+            const cName = (custodian.name || '?').trim();
+            const cAvatar = custodian.image
+                ? `<img src="${custodian.image}" class="w-6 h-6 rounded-full object-cover ring-1 ring-brand-300 dark:ring-brand-700 shrink-0">`
+                : `<div class="w-6 h-6 rounded-full bg-brand-200 dark:bg-brand-800 text-brand-700 dark:text-brand-200 font-black text-[10px] flex items-center justify-center shrink-0">${cName.charAt(0).toUpperCase()}</div>`;
+            custodianHtml = `<div class="mt-3.5 flex items-center gap-2.5 bg-brand-50/80 dark:bg-brand-900/20 text-brand-700 dark:text-brand-300 px-3 py-2 rounded-xl border border-brand-200/70 dark:border-brand-800/40 text-xs font-bold">${cAvatar}<span class="truncate">Custodia: ${cName}</span></div>`;
+        } else {
+            custodianHtml = `<div class="mt-3.5 flex items-center gap-2.5 bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 px-3 py-2 rounded-xl border border-slate-200/80 dark:border-slate-700/80 text-xs font-bold"><span class="w-6 h-6 rounded-full bg-slate-200/80 dark:bg-slate-700 flex items-center justify-center text-[10px] shrink-0"><i class="fas fa-warehouse"></i></span><span>En el Club</span></div>`;
+        }
 
         grid.innerHTML += `
-        <div class="bg-white dark:bg-darkcard rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 p-5 relative transition-all hover:shadow-soft">
-            <div class="admin-only absolute top-4 right-4 flex gap-2">
+        <div class="bg-white dark:bg-darkcard rounded-2xl shadow-soft dark:shadow-soft-dark border border-slate-200 dark:border-slate-800 p-5 pt-6 relative overflow-hidden flex flex-col transition-all hover:-translate-y-0.5 hover:shadow-lg">
+            <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r ${topBar}"></div>
+            <div class="admin-only ${delCls} absolute top-4 right-4 flex gap-1.5 z-10">
                 <button onclick="window.editInventoryItem('${i.id}')" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-brand-500 hover:bg-brand-50 transition"><i class="fas fa-edit text-xs"></i></button>
                 <button onclick="window.deleteInventoryItem('${i.id}')" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-red-400 hover:bg-red-50 transition"><i class="fas fa-trash text-xs"></i></button>
             </div>
-            <div class="flex items-center gap-3 mb-4"><div class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xl"><i class="fas ${icon}"></i></div><div class="pr-12"><h3 class="font-black text-slate-900 dark:text-white leading-tight">${i.name}</h3><p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">${i.category}</p></div></div>
-            <div class="grid grid-cols-3 gap-2 text-center bg-slate-50 dark:bg-slate-900/50 rounded-xl p-3 border border-slate-100 dark:border-slate-800">
-                <div><p class="text-[9px] font-bold uppercase text-slate-400">Total</p><p class="font-black text-lg text-slate-700 dark:text-slate-300 leading-none mt-1">${i.total}</p></div>
-                <div class="border-l border-slate-200 dark:border-slate-700"><p class="text-[9px] font-bold uppercase text-slate-400">Pérdida</p><p class="font-black text-lg text-red-500 leading-none mt-1">${i.lost}</p></div>
-                <div class="border-l border-slate-200 dark:border-slate-700"><p class="text-[9px] font-bold uppercase text-slate-400">Stock</p><p class="font-black text-lg ${stockColor} leading-none mt-1">${stock}</p></div>
+
+            <div class="flex items-center gap-3 mb-4 pr-14">
+                <div class="w-11 h-11 rounded-xl ${st.bg} flex items-center justify-center text-lg shrink-0"><i class="fas ${st.icon}"></i></div>
+                <div class="min-w-0">
+                    <h3 class="font-black text-slate-900 dark:text-white leading-tight truncate">${i.name}</h3>
+                    <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">${i.category || 'Otro'}</p>
+                </div>
             </div>
-            ${custodianHtml}
-            ${i.notes ? `<p class="mt-3 text-[11px] font-medium text-slate-500 italic bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-100 dark:border-slate-800">"${i.notes}"</p>` : ''}
+
+            <div class="mb-3.5">
+                <div class="flex justify-between items-center mb-1.5">
+                    <span class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Stock Disponible</span>
+                    ${healthPill}
+                </div>
+                <div class="h-2 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                    <div class="${barColor} h-full rounded-full transition-all duration-500" style="width:${pct}%"></div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 text-center bg-slate-50 dark:bg-slate-900/50 rounded-xl p-2.5 border border-slate-100 dark:border-slate-800">
+                <div><p class="text-[9px] font-bold uppercase text-slate-400">Total</p><p class="font-sport font-black text-2xl text-slate-700 dark:text-slate-300 leading-none mt-1">${total}</p></div>
+                <div class="border-l border-slate-200 dark:border-slate-700"><p class="text-[9px] font-bold uppercase text-slate-400">Pérdida</p><p class="font-sport font-black text-2xl text-red-500 leading-none mt-1">${lost}</p></div>
+                <div class="border-l border-slate-200 dark:border-slate-700"><p class="text-[9px] font-bold uppercase text-slate-400">Stock</p><p class="font-sport font-black text-2xl ${stockColor} leading-none mt-1">${stock}</p></div>
+            </div>
+
+            <div class="mt-auto">
+                ${custodianHtml}
+                ${i.notes ? `<p class="mt-3 text-[11px] font-medium text-slate-500 dark:text-slate-400 italic bg-slate-50 dark:bg-slate-900/60 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800">"${i.notes}"</p>` : ''}
+            </div>
         </div>`;
     });
 };
