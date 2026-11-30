@@ -369,6 +369,7 @@ window.renderProfileStadiumHeader = function(p) {
     if (!headerCard) return;
 
     headerCard.classList.add('relative', 'overflow-hidden');
+    headerCard.style.paddingTop = '114px';
 
     const statusCfg = p.isStaff
         ? { grad: 'linear-gradient(135deg, #1e1b4b 0%, #4c1d95 55%, #7c3aed 100%)', bar: '#a855f7', label: 'Cuerpo Técnico', icon: 'fa-user-tie', pillBg: 'rgba(168,85,247,0.28)', pillText: '#e9d5ff' }
@@ -383,10 +384,6 @@ window.renderProfileStadiumHeader = function(p) {
                         : { grad: 'linear-gradient(135deg, #020617 0%, #082f49 52%, #0284c7 100%)', bar: '#10b981', label: 'Disponible', icon: 'fa-check-circle', pillBg: 'rgba(16,185,129,0.25)', pillText: '#a7f3d0' };
 
     const watermark = p.isStaff ? 'CT' : (p.number ? `#${p.number}` : 'FC');
-    const cs = window.getComputedStyle(headerCard);
-    const pt = parseFloat(cs.paddingTop) || 0;
-    const pl = parseFloat(cs.paddingLeft) || 0;
-    const pr = parseFloat(cs.paddingRight) || 0;
 
     let banner = document.getElementById('pp-stadium-banner');
     if (!banner) {
@@ -395,23 +392,30 @@ window.renderProfileStadiumHeader = function(p) {
         headerCard.prepend(banner);
     }
 
-    banner.style.cssText = `position:relative; height:96px; margin:-${pt}px -${pr}px 14px -${pl}px; background:${statusCfg.grad}; overflow:hidden; display:flex; align-items:flex-end; justify-content:space-between; padding:12px 20px;`;
+    banner.style.cssText = `position:absolute; top:0; left:0; right:0; height:96px; background:${statusCfg.grad}; overflow:hidden; display:flex; align-items:flex-start; justify-content:space-between; padding:18px 68px 0 20px; z-index:1; pointer-events:none;`;
     banner.innerHTML = `
         <div style="position:absolute; top:0; left:0; right:0; height:4px; background:${statusCfg.bar};"></div>
-        <div style="position:absolute; -top:35px; left:20%; width:220px; height:120px; border-radius:9999px; background:radial-gradient(circle, rgba(255,255,255,0.16) 0%, transparent 70%); pointer-events:none;"></div>
-        <span style="position:absolute; right:18px; bottom:-14px; font-size:5.5rem; font-weight:900; font-style:italic; line-height:1; color:rgba(255,255,255,0.09); pointer-events:none; user-select:none;">${watermark}</span>
+        <div style="position:absolute; top:-35px; left:22%; width:240px; height:120px; border-radius:9999px; background:radial-gradient(circle, rgba(255,255,255,0.16) 0%, transparent 70%); pointer-events:none;"></div>
+        <span style="position:absolute; right:76px; bottom:-18px; font-size:5.5rem; font-weight:900; font-style:italic; line-height:1; color:rgba(255,255,255,0.08); pointer-events:none; user-select:none;">${watermark}</span>
         <div style="position:relative; z-index:2; display:flex; align-items:center; gap:8px;">
-            <span style="display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:9999px; background:${statusCfg.pillBg}; color:${statusCfg.pillText}; border:1px solid rgba(255,255,255,0.18); font-size:10px; font-weight:900; text-transform:uppercase; letter-spacing:0.08em;">
+            <span style="display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:9999px; background:${statusCfg.pillBg}; color:${statusCfg.pillText}; border:1px solid rgba(255,255,255,0.2); font-size:10px; font-weight:900; text-transform:uppercase; letter-spacing:0.08em;">
                 <i class="fas ${statusCfg.icon}"></i> ${statusCfg.label}
             </span>
         </div>
-        <div style="position:relative; z-index:2; display:flex; align-items:center; gap:6px; opacity:0.85;">
+        <div style="position:relative; z-index:2; display:flex; align-items:center; gap:6px; opacity:0.9;">
             <img src="escudo.png" style="width:22px; height:22px; object-fit:contain;" onerror="this.style.display='none'">
             <span style="font-size:10px; font-weight:900; letter-spacing:0.2em; color:#ffffff; text-transform:uppercase;">NISUS FC</span>
         </div>
     `;
 
-    imgCont.classList.add('relative', 'z-10', '-mt-14', 'sm:-mt-16');
+    Array.from(headerCard.children).forEach(ch => {
+        if (ch.id === 'pp-stadium-banner') return;
+        ch.style.zIndex = '10';
+        if (window.getComputedStyle(ch).position === 'static') ch.style.position = 'relative';
+    });
+
+    imgCont.classList.remove('-mt-14', 'sm:-mt-16');
+    imgCont.style.marginTop = '-54px';
 };
 
 window.openPlayerProfile = function(id) {
