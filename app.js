@@ -7,10 +7,47 @@ window.players = []; window.matches = []; window.trainings = []; window.finances
 window.SECRET_PIN = "2024"; window.isAdmin = localStorage.getItem('nisus_admin') === 'true';
 window.currentSeason = 'all'; window.currentFilter = 'all'; let deferredPrompt;
 window.generateId = function() { return crypto.randomUUID ? crypto.randomUUID() : 'x-x-4-y-x'.replace(/[xy]/g, c => { var r = Math.random()*16|0; return (c==='x'?r:r&0x3|0x8).toString(16); }); };
+window._toastHideTimer = null;
 window.showToast = function(msg, isError = false) {
-const t = document.getElementById('toast'); if(!t) return; document.getElementById('toast-msg').textContent = msg;
-t.className = `fixed top-20 right-4 px-5 py-4 rounded-2xl shadow-soft transform transition-all duration-300 z-[80] flex items-center gap-3 ${isError ? 'bg-red-500 text-white' : 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'}`;
-setTimeout(() => t.classList.remove('translate-x-[150%]'), 10); setTimeout(() => t.classList.add('translate-x-[150%]'), 3000);
+    const t = document.getElementById('toast');
+    const msgEl = document.getElementById('toast-msg');
+    if (!t || !msgEl) return;
+
+    if (window._toastHideTimer) clearTimeout(window._toastHideTimer);
+
+    let iconEl = document.getElementById('toast-icon');
+    if (!iconEl) {
+        const existingIcon = t.querySelector('i');
+        if (existingIcon) {
+            existingIcon.id = 'toast-icon';
+            iconEl = existingIcon;
+        } else {
+            iconEl = document.createElement('i');
+            iconEl.id = 'toast-icon';
+            t.insertBefore(iconEl, msgEl);
+        }
+    }
+
+    iconEl.className = isError
+        ? 'fas fa-exclamation-circle text-white text-base shrink-0'
+        : 'fas fa-check-circle text-emerald-400 dark:text-emerald-600 text-base shrink-0';
+
+    msgEl.textContent = msg;
+    msgEl.className = 'text-xs sm:text-sm font-bold leading-snug';
+
+    t.className = `fixed top-20 right-4 left-4 sm:left-auto sm:max-w-sm px-4 py-3.5 rounded-2xl shadow-2xl border backdrop-blur-md transform transition-all duration-300 z-[80] flex items-center gap-3 translate-x-[150%] ${
+        isError
+            ? 'bg-red-600/95 border-red-400/40 text-white'
+            : 'bg-slate-900/95 dark:bg-white/95 border-slate-700/60 dark:border-slate-200 text-white dark:text-slate-900'
+    }`;
+
+    requestAnimationFrame(() => {
+        t.classList.remove('translate-x-[150%]');
+    });
+
+    window._toastHideTimer = setTimeout(() => {
+        t.classList.add('translate-x-[150%]');
+    }, 3000);
 };
 window.toggleMenu = function() { const m = document.getElementById('side-menu'); const o = document.getElementById('side-menu-overlay'); if(m.classList.contains('-translate-x-full')) { m.classList.remove('-translate-x-full'); o.classList.remove('force-hidden'); } else { m.classList.add('-translate-x-full'); o.classList.add('force-hidden'); } };
 window.showSection = function(sectionId) {
