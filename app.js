@@ -1169,22 +1169,125 @@ if (ausentes.length > 0) msg += ausentes.join('\n'); else msg += 'Ninguno';
 navigator.clipboard.writeText(msg).then(() => window.showToast('Lista copiada para WhatsApp')).catch(() => window.showToast('Error al copiar', true));
 };
 window.renderTrainings = function() {
-const u = document.getElementById('attendance-grid-upcoming'), p = document.getElementById('attendance-grid-past'); if(!u || !p) return;
-u.innerHTML = ''; p.innerHTML = ''; const td = new Date().toISOString().split('T')[0]; let upcoming = [], past = [];
-window.trainings.forEach(t => { if(t.date >= td) upcoming.push(t); else past.push(t); });
-upcoming.sort((a,b) => new Date(a.date) - new Date(b.date)); past.sort((a,b) => new Date(b.date) - new Date(a.date));
-if(upcoming.length === 0) u.innerHTML = '<div class="col-span-full text-slate-500 text-sm p-4 bg-white dark:bg-darkcard rounded-xl border border-slate-200 dark:border-slate-800">No hay sesiones programadas</div>';
-upcoming.forEach(t => {
-let loc = ''; if(t.location) loc = t.location.startsWith('http') ? `<a href="${t.location}" target="_blank" class="text-brand-500 hover:text-brand-600 dark:text-brand-400 font-bold hover:underline text-xs mb-4 truncate block"><i class="fas fa-map-marker-alt mr-1"></i> Abrir en Mapa</a>` : `<p class="text-xs text-slate-500 mb-4 truncate"><i class="fas fa-map-marker-alt mr-1"></i> ${t.location}</p>`; else loc = `<p class="text-xs text-slate-500 mb-4 truncate"><i class="fas fa-map-marker-alt mr-1"></i> Sin ubicación</p>`;
-const totalPlayers = window.players.filter(pl=>!pl.isStaff && (pl.status === 'active' || !pl.status)).length, attCount = t.attendees?t.attendees.length:0; const attPct = totalPlayers>0?Math.round((attCount/totalPlayers)*100):0; const barColor = attPct>=75?'bg-green-500':attPct>=50?'bg-yellow-500':'bg-red-500';
-u.innerHTML += `<div class="bg-white dark:bg-darkcard p-5 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800"><div class="flex justify-between items-center mb-3"><span class="font-black text-brand-600 dark:text-brand-400"><i class="far fa-calendar text-sm mr-1"></i> ${new Date(t.date+'T12:00:00').toLocaleDateString('es-ES', {weekday:'short', day:'numeric', month:'short'})}</span><span class="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold px-2 py-1 rounded"><i class="fas fa-users mr-1"></i>${attCount}/${totalPlayers}</span></div><div class="mb-3"><div class="flex justify-between items-center mb-1"><span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Asistencia</span><span class="text-[10px] font-black ${attPct>=75?'text-green-600':attPct>=50?'text-yellow-600':'text-red-600'}">${attPct}%</span></div><div class="h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden"><div class="${barColor} h-full rounded-full transition-all" style="width:${attPct}%"></div></div></div>${loc}<div class="flex gap-2"><button onclick="window.editAttendance('${t.id}')" class="flex-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 py-2 rounded-lg text-xs font-bold transition">Editar</button><button onclick="window.copyAttendanceList('${t.id}')" class="w-10 bg-green-50 hover:bg-green-100 dark:bg-green-900/30 dark:hover:bg-green-900/50 text-green-600 dark:text-green-400 rounded-lg flex items-center justify-center transition" title="Copiar a WhatsApp"><i class="fab fa-whatsapp"></i></button><button onclick="window.deleteAttendance('${t.id}')" class="admin-only w-10 bg-red-50 hover:bg-red-100 text-red-500 rounded-lg flex items-center justify-center transition"><i class="fas fa-trash"></i></button></div></div>`;
-});
-if(past.length === 0) p.innerHTML = '<div class="col-span-full text-slate-500 text-sm p-4 bg-white dark:bg-darkcard rounded-xl border border-slate-200 dark:border-slate-800">No hay historial</div>';
-past.forEach(t => {
-let loc = ''; if(t.location) loc = t.location.startsWith('http') ? `<a href="${t.location}" target="_blank" class="text-brand-500 hover:text-brand-600 dark:text-brand-400 font-bold hover:underline text-xs mb-4 truncate block"><i class="fas fa-map-marker-alt mr-1"></i> Abrir en Mapa</a>` : `<p class="text-xs text-slate-500 mb-4 truncate"><i class="fas fa-map-marker-alt mr-1"></i> ${t.location}</p>`; else loc = `<p class="text-xs text-slate-500 mb-4 truncate"><i class="fas fa-map-marker-alt mr-1"></i> Sin ubicación</p>`;
-const totalPlayers = window.players.filter(pl=>!pl.isStaff && (pl.status === 'active' || !pl.status)).length, attCount = t.attendees?t.attendees.length:0; const attPct = totalPlayers>0?Math.round((attCount/totalPlayers)*100):0; const barColor = attPct>=75?'bg-green-500':attPct>=50?'bg-yellow-500':'bg-red-500';
-p.innerHTML += `<div class="bg-white dark:bg-darkcard p-5 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 opacity-80 hover:opacity-100 transition"><div class="flex justify-between items-center mb-3"><span class="font-black text-slate-600 dark:text-slate-400"><i class="far fa-check-circle text-sm mr-1"></i> ${new Date(t.date+'T12:00:00').toLocaleDateString('es-ES', {weekday:'short', day:'numeric', month:'short'})}</span><span class="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold px-2 py-1 rounded"><i class="fas fa-users mr-1"></i>${attCount}/${totalPlayers}</span></div><div class="mb-3"><div class="flex justify-between items-center mb-1"><span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Asistencia</span><span class="text-[10px] font-black ${attPct>=75?'text-green-600':attPct>=50?'text-yellow-600':'text-red-600'}">${attPct}%</span></div><div class="h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden"><div class="${barColor} h-full rounded-full transition-all" style="width:${attPct}%"></div></div></div>${loc}<div class="flex gap-2"><button onclick="window.editAttendance('${t.id}')" class="flex-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 py-2 rounded-lg text-xs font-bold transition">Ver Lista</button><button onclick="window.copyAttendanceList('${t.id}')" class="w-10 bg-green-50 hover:bg-green-100 dark:bg-green-900/30 dark:hover:bg-green-900/50 text-green-600 dark:text-green-400 rounded-lg flex items-center justify-center transition" title="Copiar a WhatsApp"><i class="fab fa-whatsapp"></i></button></div></div>`;
-});
+    const u = document.getElementById('attendance-grid-upcoming');
+    const p = document.getElementById('attendance-grid-past');
+    if (!u || !p) return;
+    u.innerHTML = ''; p.innerHTML = '';
+
+    const td = new Date().toISOString().split('T')[0];
+    let upcoming = [], past = [];
+    (window.trainings || []).forEach(t => {
+        if (!t) return;
+        if (t.date >= td) upcoming.push(t);
+        else past.push(t);
+    });
+    upcoming.sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
+    past.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+
+    const totalPlayers = (window.players || []).filter(pl => pl && !pl.isStaff && (pl.status === 'active' || !pl.status)).length;
+    const delCls = window.isAdmin ? '' : 'force-hidden';
+
+    const buildCard = (t, isPast) => {
+        const dObj = t.date && t.date.includes('-') ? new Date(t.date + 'T12:00:00') : new Date();
+        const wk = dObj.toLocaleDateString('es-ES', { weekday: 'short' }).replace('.', '').toUpperCase();
+        const dayNum = dObj.getDate();
+        const mon = dObj.toLocaleDateString('es-ES', { month: 'short' }).replace('.', '').toUpperCase();
+
+        const attendeesIds = Array.isArray(t.attendees) ? t.attendees : [];
+        const attCount = attendeesIds.length;
+        const attPct = totalPlayers > 0 ? Math.min(100, Math.round((attCount / totalPlayers) * 100)) : 0;
+        const barColor = attPct >= 75 ? 'bg-emerald-500' : attPct >= 50 ? 'bg-amber-400' : 'bg-red-500';
+        const pctColor = attPct >= 75 ? 'text-emerald-600 dark:text-emerald-400' : attPct >= 50 ? 'text-amber-600 dark:text-amber-400' : 'text-red-500';
+
+        const attendeesObjs = attendeesIds
+            .map(id => (window.players || []).find(pl => pl && pl.id === id))
+            .filter(Boolean);
+
+        let avatarsHtml = '<span class="text-[11px] text-slate-400 italic">Sin asistentes registrados</span>';
+        if (attendeesObjs.length > 0) {
+            const visible = attendeesObjs.slice(0, 6);
+            const extra = attendeesObjs.length - visible.length;
+            const circles = visible.map(pl => {
+                const nm = (pl.name || '?').trim();
+                return pl.image
+                    ? `<img src="${pl.image}" title="${nm}" class="w-8 h-8 rounded-full object-cover ring-2 ring-white dark:ring-slate-900 shadow-sm bg-slate-100 dark:bg-slate-800">`
+                    : `<div title="${nm}" class="w-8 h-8 rounded-full ${pl.isStaff ? 'bg-purple-100 text-purple-600 dark:bg-purple-900/60 dark:text-purple-300' : 'bg-brand-100 text-brand-700 dark:bg-brand-900/60 dark:text-brand-300'} font-black text-[11px] flex items-center justify-center ring-2 ring-white dark:ring-slate-900 shadow-sm">${nm.charAt(0).toUpperCase()}</div>`;
+            }).join('');
+            const extraPill = extra > 0
+                ? `<div class="w-8 h-8 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-black text-[10px] flex items-center justify-center ring-2 ring-white dark:ring-slate-900 shadow-sm">+${extra}</div>`
+                : '';
+            avatarsHtml = `<div class="flex items-center -space-x-2 overflow-hidden py-0.5">${circles}${extraPill}</div>`;
+        }
+
+        const locHtml = t.location
+            ? (t.location.startsWith('http')
+                ? `<a href="${t.location}" target="_blank" class="inline-flex items-center gap-1.5 text-brand-600 dark:text-brand-400 hover:underline font-bold text-xs truncate"><i class="fas fa-map-marker-alt text-brand-500"></i> Abrir en Mapa</a>`
+                : `<p class="text-xs font-bold text-slate-600 dark:text-slate-300 truncate"><i class="fas fa-map-marker-alt text-slate-400 mr-1"></i>${t.location}</p>`)
+            : `<p class="text-xs text-slate-400 italic"><i class="fas fa-map-marker-alt mr-1"></i>Sin ubicación</p>`;
+
+        const calCls = isPast
+            ? 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+            : 'bg-brand-50 dark:bg-brand-900/30 border-brand-200/80 dark:border-brand-800/60 text-brand-700 dark:text-brand-300';
+        const topBar = isPast ? 'from-slate-300 to-slate-400 dark:from-slate-700 dark:to-slate-600' : 'from-brand-500 to-sky-400';
+
+        return `
+        <div class="bg-white dark:bg-darkcard p-5 pt-6 rounded-2xl shadow-soft dark:shadow-soft-dark border border-slate-200 dark:border-slate-800 relative overflow-hidden flex flex-col transition-all hover:-translate-y-0.5 hover:shadow-lg ${isPast ? 'opacity-90 hover:opacity-100' : ''}">
+            <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r ${topBar}"></div>
+
+            <div class="flex items-start gap-3.5 mb-4">
+                <div class="w-14 shrink-0 rounded-xl border ${calCls} py-1.5 px-1 text-center shadow-sm">
+                    <p class="text-[9px] font-black tracking-widest leading-none opacity-75">${wk}</p>
+                    <p class="font-sport text-3xl font-black leading-none my-0.5">${dayNum}</p>
+                    <p class="text-[9px] font-black tracking-widest leading-none opacity-75">${mon}</p>
+                </div>
+
+                <div class="flex-1 min-w-0">
+                    <div class="flex items-center justify-between gap-2 mb-1">
+                        <span class="text-[10px] font-black uppercase tracking-wider ${isPast ? 'text-slate-400' : 'text-brand-600 dark:text-brand-400'}">
+                            <i class="far ${isPast ? 'fa-check-circle' : 'fa-calendar-check'} mr-1"></i>${isPast ? 'Finalizado' : 'Programado'}
+                        </span>
+                        <span class="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[11px] font-black px-2 py-0.5 rounded-lg shrink-0">
+                            <i class="fas fa-users text-slate-400 mr-1"></i>${attCount}/${totalPlayers}
+                        </span>
+                    </div>
+                    ${locHtml}
+                    ${t.notes ? `<p class="text-[11px] text-slate-400 italic truncate mt-1">"${t.notes}"</p>` : ''}
+                </div>
+            </div>
+
+            <div class="mb-3.5">
+                <div class="flex justify-between items-center mb-1.5">
+                    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Asistencia</span>
+                    <span class="text-xs font-black ${pctColor}">${attPct}%</span>
+                </div>
+                <div class="h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                    <div class="${barColor} h-full rounded-full transition-all duration-500" style="width:${attPct}%"></div>
+                </div>
+            </div>
+
+            <div class="mb-4 min-h-[36px] flex items-center">
+                ${avatarsHtml}
+            </div>
+
+            <div class="mt-auto flex gap-2">
+                <button onclick="window.editAttendance('${t.id}')" class="flex-1 ${isPast ? 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200' : 'bg-brand-50 dark:bg-brand-900/25 hover:bg-brand-100 dark:hover:bg-brand-900/40 text-brand-700 dark:text-brand-300 border border-brand-200/70 dark:border-brand-800/50'} py-2.5 rounded-xl text-xs font-bold transition">${isPast ? 'Ver Lista' : 'Pasar Lista'}</button>
+                <button onclick="window.copyAttendanceList('${t.id}')" class="w-10 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50 text-emerald-600 dark:text-emerald-400 rounded-xl flex items-center justify-center transition" title="Copiar a WhatsApp"><i class="fab fa-whatsapp text-base"></i></button>
+                ${!isPast ? `<button onclick="window.deleteAttendance('${t.id}')" class="admin-only ${delCls} w-10 bg-red-50 hover:bg-red-100 dark:bg-red-900/20 text-red-500 rounded-xl flex items-center justify-center transition" title="Eliminar"><i class="fas fa-trash text-xs"></i></button>` : ''}
+            </div>
+        </div>`;
+    };
+
+    if (upcoming.length === 0) {
+        u.innerHTML = '<div class="col-span-full text-slate-500 text-sm p-6 text-center bg-white dark:bg-darkcard rounded-2xl border border-slate-200 dark:border-slate-800">No hay sesiones programadas</div>';
+    } else {
+        upcoming.forEach(t => { u.innerHTML += buildCard(t, false); });
+    }
+
+    if (past.length === 0) {
+        p.innerHTML = '<div class="col-span-full text-slate-500 text-sm p-6 text-center bg-white dark:bg-darkcard rounded-2xl border border-slate-200 dark:border-slate-800">No hay historial</div>';
+    } else {
+        past.forEach(t => { p.innerHTML += buildCard(t, true); });
+    }
 };
 const finCategories = { income: ['Cuota Mensual', 'Inscripción', 'Cobro Manual', 'Abono a Deuda (Jugador)', 'Sponsor', 'Otro Ingreso'], expense: ['Arbitraje', 'Cancha', 'Uniformes', 'Materiales', 'Multa Tarjeta', 'Otro Egreso'] };
 window.matchesDebtFilter = function(debtItem, filterVal) {
