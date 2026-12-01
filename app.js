@@ -2670,14 +2670,73 @@ if (nx) {
     document.getElementById('next-match-type').innerHTML = `-`;
     btn.classList.add('hidden');
 }
-const fin = list.filter(m => ['finished', 'forfait', 'archived'].includes(m.status)).slice(0, 3); const rD = document.getElementById('latest-results');
-if(rD) {
-rD.innerHTML = '';
-if(fin.length===0) rD.innerHTML='<p class="text-sm text-slate-500 dark:text-slate-400 italic font-medium">No hay resultados.</p>';
-else fin.forEach(m => {
-let rC='E', col='bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'; if(parseInt(m.goalsUs)>parseInt(m.goalsThem)){rC='V'; col='bg-green-500 text-white shadow-sm shadow-green-500/30';} else if(parseInt(m.goalsUs)<parseInt(m.goalsThem)){rC='D'; col='bg-red-500 text-white shadow-sm shadow-red-500/30';}
-rD.innerHTML += `<div class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-900/50 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer border border-slate-100 dark:border-slate-800 transition" onclick="window.editMatch('${m.id}')"><div class="flex items-center gap-3"><span class="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-black ${col}">${rC}</span><span class="text-xs font-bold text-slate-800 dark:text-slate-200">vs ${m.opponent} <span class="text-[8px] font-black px-1.5 py-0.5 rounded shadow-sm ml-1 ${m.modality==='f11'?'bg-blue-500 text-white':'bg-green-500 text-white'}">F${m.modality==='f11'?11:7}</span></span></div><span class="font-black text-slate-900 dark:text-white text-base">${m.goalsUs} - ${m.goalsThem}</span></div>`;
-});
+const fin = list.filter(m => ['finished', 'forfait', 'archived'].includes(m.status)).slice(0, 3);
+const rD = document.getElementById('latest-results');
+if (rD) {
+    rD.innerHTML = '';
+    if (fin.length === 0) {
+        rD.innerHTML = '<div class="text-center py-6 bg-slate-50/70 dark:bg-slate-900/40 rounded-xl border border-dashed border-slate-200 dark:border-slate-700"><p class="text-xs text-slate-400 italic font-bold">No hay resultados registrados</p></div>';
+    } else {
+        fin.forEach(m => {
+            const isForfait = m.status === 'forfait';
+            const us = isForfait ? 3 : (parseInt(m.goalsUs) || 0);
+            const them = isForfait ? 0 : (parseInt(m.goalsThem) || 0);
+
+            let rC = 'E',
+                badgeCls = 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30',
+                stripCls = 'bg-amber-400',
+                usCls = 'text-amber-500';
+
+            if (isForfait) {
+                rC = 'V';
+                badgeCls = 'bg-purple-500/15 text-purple-600 dark:text-purple-400 border-purple-500/30';
+                stripCls = 'bg-gradient-to-b from-purple-500 to-emerald-500';
+                usCls = 'text-emerald-500';
+            } else if (us > them) {
+                rC = 'V';
+                badgeCls = 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30';
+                stripCls = 'bg-emerald-500';
+                usCls = 'text-emerald-500';
+            } else if (us < them) {
+                rC = 'D';
+                badgeCls = 'bg-red-500/15 text-red-600 dark:text-red-400 border-red-500/30';
+                stripCls = 'bg-red-500';
+                usCls = 'text-red-500';
+            }
+
+            const dStr = m.date && m.date.includes('-')
+                ? new Date(m.date + 'T12:00:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })
+                : '';
+            const isF11 = m.modality === 'f11';
+            const modCls = isF11
+                ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400'
+                : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400';
+            const metaTxt = [dStr, m.tournament || 'Amistoso', isForfait ? 'Forfait' : ''].filter(Boolean).join(' · ');
+
+            rD.innerHTML += `
+                <div onclick="window.editMatch('${m.id}')" class="group relative flex items-center justify-between gap-3 p-3.5 pl-4 bg-white/75 dark:bg-slate-900/55 hover:bg-white dark:hover:bg-slate-800/80 rounded-xl cursor-pointer border border-slate-200/80 dark:border-slate-800 transition-all hover:shadow-md overflow-hidden">
+                    <div class="absolute left-0 top-0 bottom-0 w-1.5 ${stripCls}"></div>
+                    <div class="flex items-center gap-3 min-w-0">
+                        <span class="w-8 h-8 rounded-xl border ${badgeCls} flex items-center justify-center font-sport text-base font-black shrink-0">${rC}</span>
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-1.5">
+                                <p class="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate">vs ${m.opponent || 'Rival'}</p>
+                                <span class="text-[9px] font-black px-1.5 py-0.5 rounded-md shrink-0 ${modCls}">F${isF11 ? 11 : 7}</span>
+                            </div>
+                            <p class="text-[10px] font-bold text-slate-400 truncate mt-0.5">${metaTxt}</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <div class="px-3 py-1 rounded-xl bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700/80 flex items-center gap-1.5">
+                            <span class="font-sport text-2xl font-black leading-none ${usCls}">${us}</span>
+                            <span class="text-slate-300 dark:text-slate-600 font-black text-xs">-</span>
+                            <span class="font-sport text-2xl font-black leading-none text-slate-700 dark:text-slate-200">${them}</span>
+                        </div>
+                        <i class="fas fa-chevron-right text-[10px] text-slate-300 dark:text-slate-600 group-hover:text-brand-500 group-hover:translate-x-0.5 transition"></i>
+                    </div>
+                </div>`;
+        });
+    }
 }
 if (typeof window.renderBirthdaysAvailability === 'function') {
 window.renderBirthdaysAvailability();
