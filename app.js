@@ -1976,6 +1976,106 @@ window.initExchangeRate = function() {
         if (saved.date !== today) window.fetchVenezuelaRates(true);
     }
 };
+window.setDebtFilterChip = function(val) {
+    const sel = document.getElementById('debt-filter');
+    if (sel) sel.value = val;
+    window.renderFinances();
+};
+
+window.setTxTypeFilterChip = function(val) {
+    const sel = document.getElementById('tx-type-filter');
+    if (sel) sel.value = val;
+    if (typeof window.renderTransactionsHistory === 'function') window.renderTransactionsHistory();
+    window.renderFinancesFilterChips();
+};
+
+window.renderFinancesFilterChips = function() {
+    // 1. Chips para filtro de Deudores
+    const debtSel = document.getElementById('debt-filter');
+    const debtorsList = document.getElementById('debtors-list');
+    if (debtSel && debtorsList && debtorsList.parentNode) {
+        debtSel.classList.add('hidden');
+        let debtBar = document.getElementById('debt-filter-chips');
+        if (!debtBar) {
+            debtBar = document.createElement('div');
+            debtBar.id = 'debt-filter-chips';
+            debtBar.className = 'px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center gap-1.5 overflow-x-auto';
+            debtorsList.parentNode.insertBefore(debtBar, debtorsList);
+        }
+
+        const activePlayers = (window.players || []).filter(p => p && !p.isStaff && (p.status === 'active' || !p.status));
+        const counts = { all: 0, mensualidad: 0, arbitraje: 0, multa: 0 };
+        activePlayers.forEach(p => {
+            const d = typeof window.getPlayerDebts === 'function' ? window.getPlayerDebts(p.id) : { total: 0, debts: [] };
+            if (d.total > 0.01) counts.all++;
+            ['mensualidad', 'arbitraje', 'multa'].forEach(k => {
+                const sub = d.debts.filter(x => window.matchesDebtFilter(x, k)).reduce((s, x) => s + x.amount, 0);
+                if (sub > 0.01) counts[k]++;
+            });
+        });
+
+        const curDebt = debtSel.value || 'all';
+        const debtOpts = [
+            { val: 'all',         lbl: 'Todos',       icon: 'fa-layer-group', activeCls: 'bg-brand-600 text-white border-brand-500 shadow-sm' },
+            { val: 'mensualidad', lbl: 'Mensualidad', icon: 'fa-calendar-alt', activeCls: 'bg-sky-600 text-white border-sky-500 shadow-sm' },
+            { val: 'arbitraje',   lbl: 'Arbitraje',   icon: 'fa-whistle',      activeCls: 'bg-amber-500 text-white border-amber-400 shadow-sm' },
+            { val: 'multa',       lbl: 'Multas',      icon: 'fa-square',       activeCls: 'bg-red-500 text-white border-red-400 shadow-sm' }
+        ];
+        const idleCls = 'bg-white/65 dark:bg-slate-800/65 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:bg-white dark:hover:bg-slate-800';
+
+        debtBar.innerHTML = debtOpts.map(o => {
+            const isAct = curDebt === o.val;
+            const cnt = counts[o.val] || 0;
+            const iconHtml = o.val === 'multa'
+                ? '<span class="text-[10px]">🟨</span>'
+                : (o.val === 'arbitraje' ? '<i class="fas fa-gavel text-[10px]"></i>' : `<i class="fas ${o.icon} text-[10px]"></i>`);
+            const badgeCls = isAct
+                ? 'bg-white/25 text-white'
+                : 'bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300';
+            return `
+                <button type="button" onclick="window.setDebtFilterChip('${o.val}')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[11px] font-black whitespace-nowrap shrink-0 transition ${isAct ? o.activeCls : idleCls}">
+                    ${iconHtml}
+                    <span>${o.lbl}</span>
+                    <span class="px-1.5 py-0.2 rounded-full text-[9px] font-black ${badgeCls}">${cnt}</span>
+                </button>`;
+        }).join('');
+    }
+
+    // 2. Chips para filtro de Movimientos
+    const txSel = document.getElementById('tx-type-filter');
+    const transList = document.getElementById('transactions-list');
+    if (txSel && transList) {
+        txSel.classList.add('hidden');
+        const tableWrap = transList.closest('.overflow-x-auto') || transList.closest('table');
+        if (tableWrap && tableWrap.parentNode) {
+            let txBar = document.getElementById('tx-type-filter-chips');
+            if (!txBar) {
+                txBar = document.createElement('div');
+                txBar.id = 'tx-type-filter-chips';
+                txBar.className = 'px-4 sm:px-6 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center gap-1.5 overflow-x-auto';
+                tableWrap.parentNode.insertBefore(txBar, tableWrap);
+            }
+
+            const curTx = txSel.value || 'all';
+            const txOpts = [
+                { val: 'all',     lbl: 'Todos',      icon: 'fa-list',       activeCls: 'bg-brand-600 text-white border-brand-500 shadow-sm' },
+                { val: 'income',  lbl: 'Ingresos',   icon: 'fa-arrow-down', activeCls: 'bg-emerald-600 text-white border-emerald-500 shadow-sm' },
+                { val: 'expense', lbl: 'Egresos',    icon: 'fa-arrow-up',   activeCls: 'bg-red-500 text-white border-red-400 shadow-sm' },
+                { val: 'pending', lbl: 'Pendientes', icon: 'fa-clock',      activeCls: 'bg-amber-500 text-white border-amber-400 shadow-sm' }
+            ];
+            const idleCls = 'bg-white/65 dark:bg-slate-800/65 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:bg-white dark:hover:bg-slate-800';
+
+            txBar.innerHTML = txOpts.map(o => {
+                const isAct = curTx === o.val;
+                return `
+                    <button type="button" onclick="window.setTxTypeFilterChip('${o.val}')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[11px] font-black whitespace-nowrap shrink-0 transition ${isAct ? o.activeCls : idleCls}">
+                        <i class="fas ${o.icon} text-[10px]"></i>
+                        <span>${o.lbl}</span>
+                    </button>`;
+            }).join('');
+        }
+    }
+};
 window.renderFinances = function() {
 window.renderFinancesSolvencyBar = function() {
     const elB = document.getElementById('fin-balance');
@@ -2058,7 +2158,8 @@ window.renderFinancesSolvencyBar = function() {
 };    
 if (typeof window.renderFinancesTicker === 'function') window.renderFinancesTicker();
 if (typeof window.syncPlayersDebtFields === 'function') window.syncPlayersDebtFields();
-if (typeof window.renderFinancesSolvencyBar === 'function') window.renderFinancesSolvencyBar();    
+if (typeof window.renderFinancesSolvencyBar === 'function') window.renderFinancesSolvencyBar();
+if (typeof window.renderFinancesFilterChips === 'function') window.renderFinancesFilterChips();    
 let income = 0, expense = 0;
 (window.finances || []).forEach(t => {
 if(!t) return;
