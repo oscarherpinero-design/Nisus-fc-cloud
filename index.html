@@ -581,6 +581,7 @@
             <select id="season-filter-side" onchange="window.setSeasonFilter(this.value)" class="public-filter input-premium py-2 text-xs font-bold cursor-pointer"><option value="all">Todas las Temporadas</option></select>
             <select id="season-filter" class="hidden"><option value="all">Todas Temp.</option></select>
         </div>
+        <nav class="flex-1 overflow-y-auto px-3 py-4 space-y-1 custom-scroll">
             <p class="text-[10px] text-slate-400 font-bold uppercase px-2 mb-3 tracking-widest">Navegación</p>
             <button onclick="window.showSection('dashboard')" id="nav-side-dashboard" class="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl bg-brand-50 dark:bg-brand-900/30 text-brand-700 dark:text-brand-300 font-bold text-left transition-colors"><i class="fas fa-chart-pie w-5 text-lg"></i> Resumen</button>
             <button onclick="window.showSection('players')" id="nav-side-players" class="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold text-left transition-colors"><i class="fas fa-users w-5 text-lg"></i> Plantilla</button>
@@ -729,6 +730,18 @@
                         <div class="bg-slate-50 dark:bg-slate-900/50 rounded-xl p-4 text-center border border-slate-100 dark:border-slate-800"><p class="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">Goles Contra</p><p class="text-2xl font-black text-red-600" id="perf-ga">0</p></div>
                     </div>
                 </div>
+            </div>
+            <div class="bg-white dark:bg-darkcard rounded-2xl shadow-soft dark:shadow-soft-dark border border-slate-200 dark:border-slate-800 p-6 transition-all">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+                    <h3 class="font-black text-slate-800 dark:text-white flex items-center text-lg">
+                        <i class="fas fa-history text-brand-500 mr-3"></i>Últimos Resultados
+                    </h3>
+                    <div class="flex items-center gap-2">
+                        <span class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Racha:</span>
+                        <div id="perf-form" class="flex items-center gap-1.5"></div>
+                    </div>
+                </div>
+                <div id="latest-results" class="space-y-3"></div>
             </div>
         </section>
 
@@ -921,7 +934,7 @@
                     </div>
                 </div>
 
-               <<div class="flex flex-wrap gap-3">
+               <div class="flex flex-wrap gap-3">
                     <button onclick="window.newTransaction('income')" class="admin-only flex-1 sm:flex-none bg-green-500 hover:bg-green-600 text-white px-5 py-3 rounded-xl font-bold transition flex items-center justify-center gap-2 shadow-sm"><i class="fas fa-arrow-down"></i> Registrar Ingreso</button>
                     <button onclick="window.newTransaction('expense')" class="admin-only flex-1 sm:flex-none bg-red-500 hover:bg-red-600 text-white px-5 py-3 rounded-xl font-bold transition flex items-center justify-center gap-2 shadow-sm"><i class="fas fa-arrow-up"></i> Registrar Egreso</button>
                     <button onclick="window.newTransaction('income'); document.getElementById('f-category').value='Cobro Manual'; document.getElementById('f-desc').value='Arbitraje'; window.toggleMatchSelect();" class="admin-only flex-1 sm:flex-none bg-amber-500 hover:bg-amber-600 text-white px-5 py-3 rounded-xl font-bold transition flex items-center justify-center gap-2 shadow-sm"><i class="fas fa-hand-holding-dollar"></i> Cobro Manual</button>
