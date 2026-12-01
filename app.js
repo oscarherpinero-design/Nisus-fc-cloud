@@ -1015,18 +1015,98 @@ window.currentEvents.push({ minute:m, playerId:pId, type:type, playerOutId:pOut 
 };
 window.removeMatchEvent = (idx) => { if(!window.isAdmin) return window.showToast('Solo edición', true); window.currentEvents.splice(idx,1); window.renderMatchEvents(); window.updateMvpSelect(); window.drawTacticalBoard(); };
 window.renderMatchEvents = function() {
-const list = document.getElementById('m-events-list'); if(!list) return; list.innerHTML = '';
-if(window.currentEvents.length===0){ list.innerHTML='<p class="text-xs text-slate-400 font-bold italic">Sin eventos registrados</p>'; return; }
-const lbl = { goals:'Gol ⚽', penalty:'Penal 🎯', freekick:'Tiro Libre 👟', assists:'Asist. 👟', saved:'Atajado 🧤', yellows:'Amarilla 🟨', double_yellow:'Doble Amarilla 🟨🟥', reds:'Roja 🟥', sub:'Cambio 🔄' };
-const col = { goals:'bg-green-500', penalty:'bg-teal-500', freekick:'bg-emerald-500', assists:'bg-blue-500', saved:'bg-purple-500', yellows:'bg-yellow-500 text-slate-900', double_yellow:'bg-orange-500', reds:'bg-red-500', sub:'bg-slate-700' };
-window.currentEvents.sort((a,b)=>(parseInt(a.minute)||999)-(parseInt(b.minute)||999)).forEach((ev,idx)=>{
-const pIn = window.players.find(x=>x.id===ev.playerId); if(!pIn) return;
-let det = ev.type==='sub' ? `<span class="text-green-500 font-bold text-[10px]"><i class="fas fa-arrow-up"></i> ${(pIn.name||'').split(' ')[0]}</span> <span class="text-red-500 font-bold text-[10px] ml-2"><i class="fas fa-arrow-down"></i> ${(window.players.find(x=>x.id===ev.playerOutId)?.name||'?').split(' ')[0]}</span>` : `<span class="font-bold text-slate-700 dark:text-slate-300 text-xs">${pIn.name}</span>`;
-list.innerHTML += `<div class="flex justify-between items-center bg-white dark:bg-slate-800 p-3 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm"><div class="flex items-center gap-2">${ev.minute?`<span class="font-mono text-slate-400 font-bold text-xs bg-slate-100 dark:bg-slate-900 px-2 py-1 rounded-lg">${ev.minute}'</span>`:''} ${det} <span class="${col[ev.type]} text-white text-[9px] font-black uppercase tracking-widest px-2 py-1 rounded-lg shadow-sm ml-2">${lbl[ev.type]}</span></div><button type="button" onclick="window.removeMatchEvent(${idx})" class="admin-only text-slate-400 hover:text-red-500 ml-2 w-6 h-6 rounded flex items-center justify-center hover:bg-red-50 dark:hover:bg-red-900/20 transition"><i class="fas fa-times"></i></button></div>`;
-});
+    const list = document.getElementById('m-events-list');
+    if (!list) return;
+    list.innerHTML = '';
+
+    if (!window.currentEvents || window.currentEvents.length === 0) {
+        list.innerHTML = '<div class="text-center py-6 bg-slate-50/70 dark:bg-slate-900/40 rounded-xl border border-dashed border-slate-200 dark:border-slate-700"><p class="text-xs text-slate-400 font-bold italic">Sin eventos registrados todavía</p></div>';
+        return;
+    }
+
+    const meta = {
+        goals:         { lbl: 'Gol',            icon: '⚽', dot: 'bg-emerald-500 ring-emerald-500/25', pill: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30' },
+        penalty:       { lbl: 'Penal',          icon: '🎯', dot: 'bg-teal-500 ring-teal-500/25',       pill: 'bg-teal-500/15 text-teal-700 dark:text-teal-300 border-teal-500/30' },
+        freekick:      { lbl: 'Tiro Libre',     icon: '👟', dot: 'bg-green-500 ring-green-500/25',     pill: 'bg-green-500/15 text-green-700 dark:text-green-300 border-green-500/30' },
+        assists:       { lbl: 'Asistencia',     icon: '👟', dot: 'bg-sky-500 ring-sky-500/25',         pill: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30' },
+        saved:         { lbl: 'Atajado',        icon: '🧤', dot: 'bg-purple-500 ring-purple-500/25',   pill: 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30' },
+        yellows:       { lbl: 'Amarilla',       icon: '🟨', dot: 'bg-amber-400 ring-amber-400/30',     pill: 'bg-amber-400/20 text-amber-800 dark:text-amber-300 border-amber-400/40' },
+        double_yellow: { lbl: 'Doble Amarilla', icon: '🟨🟥', dot: 'bg-orange-500 ring-orange-500/25', pill: 'bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-500/30' },
+        reds:          { lbl: 'Roja',           icon: '🟥', dot: 'bg-red-500 ring-red-500/25',         pill: 'bg-red-500/15 text-red-700 dark:text-red-300 border-red-500/30' },
+        sub:           { lbl: 'Cambio',         icon: '🔄', dot: 'bg-slate-600 ring-slate-500/25',     pill: 'bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-500/30' }
+    };
+
+    const delCls = window.isAdmin ? '' : 'force-hidden';
+    window.currentEvents.sort((a, b) => (parseInt(a.minute) || 999) - (parseInt(b.minute) || 999));
+
+    let itemsHtml = '';
+    window.currentEvents.forEach((ev, idx) => {
+        const pIn = (window.players || []).find(x => x && x.id === ev.playerId);
+        if (!pIn) return;
+        const m = meta[ev.type] || meta.goals;
+        const minLabel = ev.minute ? `${ev.minute}'` : '•';
+
+        let bodyHtml = '';
+        if (ev.type === 'sub') {
+            const pOut = (window.players || []).find(x => x && x.id === ev.playerOutId);
+            const inName = pIn.showAlias && pIn.alias ? pIn.alias : (pIn.name || '?').split(' ')[0];
+            const outName = pOut ? (pOut.showAlias && pOut.alias ? pOut.alias : (pOut.name || '?').split(' ')[0]) : '?';
+            bodyHtml = `
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
+                    <span class="inline-flex items-center gap-1 text-xs font-black text-emerald-600 dark:text-emerald-400"><i class="fas fa-arrow-up text-[10px]"></i>${inName}</span>
+                    <span class="inline-flex items-center gap-1 text-xs font-bold text-red-500 dark:text-red-400"><i class="fas fa-arrow-down text-[10px]"></i>${outName}</span>
+                </div>`;
+        } else {
+            const pName = (pIn.name || 'Jugador').trim();
+            const avatar = pIn.image
+                ? `<img src="${pIn.image}" class="w-7 h-7 rounded-full object-cover ring-1 ring-slate-200 dark:ring-slate-700 shrink-0">`
+                : `<div class="w-7 h-7 rounded-full bg-brand-100 dark:bg-brand-900/50 text-brand-700 dark:text-brand-300 font-black text-[11px] flex items-center justify-center shrink-0">${pName.charAt(0).toUpperCase()}</div>`;
+            bodyHtml = `
+                <div class="flex items-center gap-2.5 min-w-0">
+                    ${avatar}
+                    <span class="font-bold text-slate-800 dark:text-slate-100 text-xs sm:text-sm truncate">${pName}</span>
+                </div>`;
+        }
+
+        itemsHtml += `
+            <div class="relative pl-11 pb-3 last:pb-0">
+                <div class="absolute left-0 top-2.5 w-8 h-8 rounded-full ${m.dot} ring-4 text-white flex items-center justify-center shadow-sm z-10">
+                    <span class="font-sport font-black text-xs leading-none">${minLabel}</span>
+                </div>
+                <div class="flex items-center justify-between gap-2 bg-white/90 dark:bg-slate-800/80 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm">
+                    <div class="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+                        ${bodyHtml}
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] font-black uppercase tracking-wider shrink-0 ${m.pill}">${m.icon} ${m.lbl}</span>
+                    </div>
+                    <button type="button" onclick="window.removeMatchEvent(${idx})" class="admin-only ${delCls} text-slate-400 hover:text-red-500 w-7 h-7 rounded-lg flex items-center justify-center hover:bg-red-50 dark:hover:bg-red-900/25 transition shrink-0" title="Eliminar evento"><i class="fas fa-times text-xs"></i></button>
+                </div>
+            </div>`;
+    });
+
+    list.innerHTML = `
+        <div class="relative">
+            <div class="absolute left-[15px] top-4 bottom-4 w-0.5 bg-gradient-to-b from-brand-500/50 via-slate-300 dark:via-slate-700 to-transparent rounded-full"></div>
+            ${itemsHtml}
+        </div>`;
 };
+
 const posValid = { POR: ['Portero'], DFC: ['Defensa Central', 'Mediocentro Defensivo', 'Lateral Derecho', 'Lateral Izquierdo'], LD: ['Lateral Derecho', 'Carrilero', 'Defensa Central'], LI: ['Lateral Izquierdo', 'Carrilero', 'Defensa Central'], CAR: ['Carrilero', 'Lateral Derecho', 'Lateral Izquierdo', 'Interior'], MCD: ['Mediocentro Defensivo', 'Mediocentro', 'Defensa Central'], MC: ['Mediocentro', 'Mediocentro Defensivo', 'Interior', 'Mediapunta'], MI: ['Interior', 'Extremo Izquierdo', 'Mediocentro', 'Carrilero'], MD: ['Interior', 'Extremo Derecho', 'Mediocentro', 'Carrilero'], MCO: ['Mediapunta', 'Interior', 'Segundo Delantero', 'Mediocentro'], ED: ['Extremo Derecho', 'Segundo Delantero', 'Delantero Centro', 'Interior'], EI: ['Extremo Izquierdo', 'Segundo Delantero', 'Delantero Centro', 'Interior'], DC: ['Delantero Centro', 'Segundo Delantero', 'Extremo Derecho', 'Extremo Izquierdo', 'Mediapunta'] };
-const formations = { f11: { "4-4-2": [{x:50,y:90,valid:posValid.POR},{x:20,y:75,valid:posValid.LI},{x:40,y:75,valid:posValid.DFC},{x:60,y:75,valid:posValid.DFC},{x:80,y:75,valid:posValid.LD},{x:20,y:50,valid:posValid.MI},{x:40,y:50,valid:posValid.MC},{x:60,y:50,valid:posValid.MC},{x:80,y:50,valid:posValid.MD},{x:35,y:25,valid:posValid.DC},{x:65,y:25,valid:posValid.DC}], "4-3-3": [{x:50,y:90,valid:posValid.POR},{x:20,y:75,valid:posValid.LI},{x:40,y:75,valid:posValid.DFC},{x:60,y:75,valid:posValid.DFC},{x:80,y:75,valid:posValid.LD},{x:30,y:55,valid:posValid.MC},{x:50,y:55,valid:posValid.MCD},{x:70,y:55,valid:posValid.MC},{x:20,y:25,valid:posValid.EI},{x:50,y:25,valid:posValid.DC},{x:80,y:25,valid:posValid.ED}] }, f7: { "3-2-1": [{x:50,y:90,valid:posValid.POR},{x:25,y:70,valid:posValid.LI},{x:50,y:70,valid:posValid.DFC},{x:75,y:70,valid:posValid.LD},{x:35,y:45,valid:posValid.MC},{x:65,y:45,valid:posValid.MC},{x:50,y:20,valid:posValid.DC}] } };
+
+const formations = {
+    f11: {
+        "4-4-2":   [{x:50,y:90,valid:posValid.POR},{x:20,y:75,valid:posValid.LI},{x:40,y:75,valid:posValid.DFC},{x:60,y:75,valid:posValid.DFC},{x:80,y:75,valid:posValid.LD},{x:20,y:50,valid:posValid.MI},{x:40,y:50,valid:posValid.MC},{x:60,y:50,valid:posValid.MC},{x:80,y:50,valid:posValid.MD},{x:35,y:25,valid:posValid.DC},{x:65,y:25,valid:posValid.DC}],
+        "4-3-3":   [{x:50,y:90,valid:posValid.POR},{x:20,y:75,valid:posValid.LI},{x:40,y:75,valid:posValid.DFC},{x:60,y:75,valid:posValid.DFC},{x:80,y:75,valid:posValid.LD},{x:30,y:55,valid:posValid.MC},{x:50,y:55,valid:posValid.MCD},{x:70,y:55,valid:posValid.MC},{x:20,y:25,valid:posValid.EI},{x:50,y:25,valid:posValid.DC},{x:80,y:25,valid:posValid.ED}],
+        "4-2-3-1": [{x:50,y:90,valid:posValid.POR},{x:18,y:76,valid:posValid.LI},{x:39,y:77,valid:posValid.DFC},{x:61,y:77,valid:posValid.DFC},{x:82,y:76,valid:posValid.LD},{x:37,y:59,valid:posValid.MCD},{x:63,y:59,valid:posValid.MCD},{x:20,y:40,valid:posValid.EI},{x:50,y:42,valid:posValid.MCO},{x:80,y:40,valid:posValid.ED},{x:50,y:21,valid:posValid.DC}],
+        "3-5-2":   [{x:50,y:90,valid:posValid.POR},{x:26,y:76,valid:posValid.DFC},{x:50,y:78,valid:posValid.DFC},{x:74,y:76,valid:posValid.DFC},{x:14,y:54,valid:posValid.CAR},{x:35,y:55,valid:posValid.MC},{x:50,y:62,valid:posValid.MCD},{x:65,y:55,valid:posValid.MC},{x:86,y:54,valid:posValid.CAR},{x:36,y:24,valid:posValid.DC},{x:64,y:24,valid:posValid.DC}],
+        "4-1-4-1": [{x:50,y:90,valid:posValid.POR},{x:18,y:76,valid:posValid.LI},{x:39,y:77,valid:posValid.DFC},{x:61,y:77,valid:posValid.DFC},{x:82,y:76,valid:posValid.LD},{x:50,y:62,valid:posValid.MCD},{x:18,y:45,valid:posValid.MI},{x:39,y:46,valid:posValid.MC},{x:61,y:46,valid:posValid.MC},{x:82,y:45,valid:posValid.MD},{x:50,y:22,valid:posValid.DC}]
+    },
+    f7: {
+        "3-2-1": [{x:50,y:90,valid:posValid.POR},{x:25,y:70,valid:posValid.LI},{x:50,y:70,valid:posValid.DFC},{x:75,y:70,valid:posValid.LD},{x:35,y:45,valid:posValid.MC},{x:65,y:45,valid:posValid.MC},{x:50,y:20,valid:posValid.DC}],
+        "2-3-1": [{x:50,y:90,valid:posValid.POR},{x:33,y:73,valid:posValid.DFC},{x:67,y:73,valid:posValid.DFC},{x:20,y:48,valid:posValid.MI},{x:50,y:52,valid:posValid.MC},{x:80,y:48,valid:posValid.MD},{x:50,y:22,valid:posValid.DC}],
+        "2-2-2": [{x:50,y:90,valid:posValid.POR},{x:33,y:73,valid:posValid.DFC},{x:67,y:73,valid:posValid.DFC},{x:33,y:48,valid:posValid.MC},{x:67,y:48,valid:posValid.MC},{x:35,y:22,valid:posValid.DC},{x:65,y:22,valid:posValid.DC}],
+        "3-1-2": [{x:50,y:90,valid:posValid.POR},{x:22,y:72,valid:posValid.LI},{x:50,y:75,valid:posValid.DFC},{x:78,y:72,valid:posValid.LD},{x:50,y:50,valid:posValid.MC},{x:35,y:23,valid:posValid.DC},{x:65,y:23,valid:posValid.DC}]
+    }
+};
 window.updateFormationOptions = () => { const m = document.getElementById('m-modality').value, s = document.getElementById('m-formation'); if(!s)return; let h='<option value="">Formación Libre</option>'; if(formations[m]) { for(let k in formations[m]) h+=`<option value="${k}">${k}</option>`; } s.innerHTML=h; };
 window.applyFormation = function() {
 if(!window.isAdmin) return window.showToast('Solo edición', true);
