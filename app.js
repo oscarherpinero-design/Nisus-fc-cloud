@@ -333,6 +333,13 @@ window._pendingPhotoBlob = null; window._removePhotoFlag = false; window._setupP
 document.getElementById('form-title').innerHTML = '<i class="fas fa-user-edit text-brand-500 mr-2"></i>Editar Ficha'; window.toggleReturnDateField(); window.updateAdminUI(); window.showSection('playerForm');
 };
 window.deletePlayer = function(id) { window.showConfirm('¿Eliminar jugador permanentemente?', async () => { try { await db.collection(window.playersPath).doc(id).delete(); try { await firebase.storage().ref(`jugadores/${id}.jpg`).delete(); } catch(err) {} window.showToast('Eliminado'); } catch(e) { window.showToast('Error', true); } }); };
+window.playersViewMode = localStorage.getItem('nisus_players_view') || 'grid';
+window.setPlayersViewMode = function(mode) {
+    window.playersViewMode = mode;
+    localStorage.setItem('nisus_players_view', mode);
+    window.renderPlayers();
+};
+
 window.renderPlayers = function() {
     const grid = document.getElementById('players-grid'); if (!grid) return; grid.innerHTML = '';
     let list = (window.players || []).filter(p => p.status !== 'inactive' || document.getElementById('player-position-filter')?.value === 'inactive');
@@ -355,13 +362,40 @@ window.renderPlayers = function() {
         return (a?.name || '').localeCompare(b?.name || '');
     });
 
+    // Barra superior de cambio de vista (Grilla / Por Líneas)
+    let toggleBar = document.getElementById('players-view-toggle');
+    if (!toggleBar && grid.parentNode) {
+        toggleBar = document.createElement('div');
+        toggleBar.id = 'players-view-toggle';
+        toggleBar.className = 'flex items-center justify-between gap-3 mb-4';
+        grid.parentNode.insertBefore(toggleBar, grid);
+    }
+    if (toggleBar) {
+        const isLines = window.playersViewMode === 'lines';
+        const btnActive = 'bg-brand-600 text-white shadow-sm';
+        const btnIdle = 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white';
+        toggleBar.innerHTML = `
+            <span class="text-xs font-bold text-slate-500 dark:text-slate-400">
+                <i class="fas fa-users text-brand-500 mr-1.5"></i>${list.length} ${list.length === 1 ? 'miembro' : 'miembros'}
+            </span>
+            <div class="inline-flex items-center p-1 rounded-xl bg-white/70 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-700/80 backdrop-blur-md shadow-sm">
+                <button type="button" onclick="window.setPlayersViewMode('grid')" class="px-3 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider transition flex items-center gap-1.5 ${!isLines ? btnActive : btnIdle}">
+                    <i class="fas fa-th-large"></i> Grilla
+                </button>
+                <button type="button" onclick="window.setPlayersViewMode('lines')" class="px-3 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider transition flex items-center gap-1.5 ${isLines ? btnActive : btnIdle}">
+                    <i class="fas fa-layer-group"></i> Por Líneas
+                </button>
+            </div>`;
+    }
+
     if (list.length === 0) {
         grid.innerHTML = `<div class="col-span-full text-center text-slate-500 py-10 bg-white dark:bg-darkcard rounded-2xl border border-slate-200 dark:border-slate-800">No hay registros</div>`;
         return;
     }
 
-    list.forEach(p => {
-        if (!p) return;
+    const adminCls = window.isAdmin ? '' : 'force-hidden';
+
+    const buildPlayerCard = (p) => {
         const games = window.getPlayerStat(p, 'games'), goals = window.getPlayerStat(p, 'goals'), assists = window.getPlayerStat(p, 'assists'), yellows = window.getPlayerStat(p, 'yellows'), reds = window.getPlayerStat(p, 'reds'), mvps = window.getPlayerStat(p, 'mvps'), cleanSheets = window.getPlayerStat(p, 'cleanSheets');
         const attendance = (window.trainings || []).filter(t => t?.attendees && Array.isArray(t.attendees) && t.attendees.includes(p.id)).length;
 
@@ -415,11 +449,11 @@ window.renderPlayers = function() {
             : `<div class="w-16 h-16 rounded-2xl ${p.isStaff ? 'bg-purple-100 text-purple-600 dark:bg-purple-900/50' : 'bg-brand-100 text-brand-600 dark:bg-brand-900/50'} font-black flex items-center justify-center text-2xl ring-2 ${ringCls} shadow-md shrink-0">${ini}</div>`;
         const watermark = p.isStaff ? 'CT' : (p.number ? `#${p.number}` : '');
 
-        grid.innerHTML += `
+        return `
         <div class="bg-white dark:bg-darkcard rounded-2xl shadow-soft dark:shadow-soft-dark border border-slate-200 dark:border-slate-800 p-5 pt-6 flex flex-col ${oc} relative overflow-hidden transition-all hover:-translate-y-1 hover:shadow-lg">
             <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r ${topBar}"></div>
             ${watermark ? `<span class="absolute top-2 right-3 font-sport text-7xl font-black italic text-slate-900/[0.07] dark:text-white/[0.10] select-none pointer-events-none leading-none z-0">${watermark}</span>` : ''}
-            <div class="admin-only absolute top-3.5 right-3.5 flex gap-1.5 z-20">
+            <div class="admin-only ${adminCls} absolute top-3.5 right-3.5 flex gap-1.5 z-20">
                 <button onclick="window.editPlayer('${p.id}')" class="w-8 h-8 rounded-full bg-slate-100/90 dark:bg-slate-800/90 text-brand-500 hover:bg-brand-50 hover:text-brand-600 transition"><i class="fas fa-edit text-xs"></i></button>
                 <button onclick="window.deletePlayer('${p.id}')" class="w-8 h-8 rounded-full bg-slate-100/90 dark:bg-slate-800/90 text-red-400 hover:bg-red-50 hover:text-red-500 transition"><i class="fas fa-trash text-xs"></i></button>
             </div>
@@ -441,7 +475,55 @@ window.renderPlayers = function() {
                 <button onclick="window.openPlayerProfile('${p.id}')" class="w-full py-2.5 bg-brand-50 dark:bg-brand-900/20 hover:bg-brand-100 dark:hover:bg-brand-900/40 text-brand-700 dark:text-brand-300 rounded-xl text-xs font-bold uppercase tracking-widest transition flex items-center justify-center gap-2"><i class="fas fa-id-card"></i> Ver Perfil</button>
             </div>
         </div>`;
-    });
+    };
+
+    if (window.playersViewMode === 'lines') {
+        const sections = [
+            { key: 'por',   title: 'Porteros',       icon: 'fa-hand-paper',   color: 'text-amber-600 dark:text-amber-400',     badge: 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30',     items: [] },
+            { key: 'def',   title: 'Defensas',       icon: 'fa-shield-alt',   color: 'text-sky-600 dark:text-sky-400',         badge: 'bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/30',             items: [] },
+            { key: 'mid',   title: 'Mediocampistas', icon: 'fa-compass',      color: 'text-emerald-600 dark:text-emerald-400', badge: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30', items: [] },
+            { key: 'fwd',   title: 'Delanteros',     icon: 'fa-crosshairs',   color: 'text-rose-600 dark:text-rose-400',       badge: 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30',         items: [] },
+            { key: 'other', title: 'Sin Posición',   icon: 'fa-user',         color: 'text-slate-500 dark:text-slate-400',     badge: 'bg-slate-500/15 text-slate-600 dark:text-slate-300 border-slate-500/30',     items: [] },
+            { key: 'staff', title: 'Cuerpo Técnico', icon: 'fa-user-tie',     color: 'text-purple-600 dark:text-purple-400',   badge: 'bg-purple-500/15 text-purple-600 dark:text-purple-400 border-purple-500/30', items: [] }
+        ];
+
+        const mapLine = (p) => {
+            if (p.isStaff) return 'staff';
+            const posRaw = p.positions || p.position || [];
+            const pos = Array.isArray(posRaw) ? posRaw : (typeof posRaw === 'string' ? posRaw.split(',') : [posRaw]);
+            const main = String(pos[0] || '').trim();
+            if (main === 'Portero') return 'por';
+            if (['Defensa Central', 'Lateral Derecho', 'Lateral Izquierdo', 'Carrilero'].includes(main)) return 'def';
+            if (['Mediocentro Defensivo', 'Mediocentro', 'Interior', 'Mediapunta'].includes(main)) return 'mid';
+            if (['Extremo Derecho', 'Extremo Izquierdo', 'Segundo Delantero', 'Delantero Centro'].includes(main)) return 'fwd';
+            return 'other';
+        };
+
+        list.forEach(p => {
+            if (!p) return;
+            const sec = sections.find(s => s.key === mapLine(p));
+            if (sec) sec.items.push(p);
+        });
+
+        let html = '';
+        let firstGroup = true;
+        sections.forEach(sec => {
+            if (sec.items.length === 0) return;
+            html += `
+                <div class="col-span-full flex items-center gap-3 ${firstGroup ? 'mt-0' : 'mt-5'} mb-1">
+                    <span class="inline-flex items-center gap-2 text-xs sm:text-sm font-black uppercase tracking-wider ${sec.color} shrink-0">
+                        <i class="fas ${sec.icon}"></i> ${sec.title}
+                    </span>
+                    <div class="h-px flex-1 bg-slate-200/80 dark:bg-slate-800"></div>
+                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black border ${sec.badge} shrink-0">${sec.items.length}</span>
+                </div>`;
+            firstGroup = false;
+            sec.items.forEach(p => { html += buildPlayerCard(p); });
+        });
+        grid.innerHTML = html;
+    } else {
+        grid.innerHTML = list.filter(Boolean).map(buildPlayerCard).join('');
+    }
 };
 window.currentPlayer360 = null; window.radarChart360 = null;
 window.switchProfileTab = function(tab) {
