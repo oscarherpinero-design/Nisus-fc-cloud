@@ -418,7 +418,7 @@ window.renderPlayers = function() {
         grid.innerHTML += `
         <div class="bg-white dark:bg-darkcard rounded-2xl shadow-soft dark:shadow-soft-dark border border-slate-200 dark:border-slate-800 p-5 pt-6 flex flex-col ${oc} relative overflow-hidden transition-all hover:-translate-y-1 hover:shadow-lg">
             <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r ${topBar}"></div>
-            ${watermark ? `<span class="absolute -bottom-3 right-2 text-7xl font-black italic text-slate-900/[0.04] dark:text-white/[0.04] select-none pointer-events-none leading-none">${watermark}</span>` : ''}
+            ${watermark ? `<span class="absolute top-2 right-3 font-sport text-7xl font-black italic text-slate-900/[0.07] dark:text-white/[0.10] select-none pointer-events-none leading-none z-0">${watermark}</span>` : ''}
             <div class="admin-only absolute top-3.5 right-3.5 flex gap-1.5 z-20">
                 <button onclick="window.editPlayer('${p.id}')" class="w-8 h-8 rounded-full bg-slate-100/90 dark:bg-slate-800/90 text-brand-500 hover:bg-brand-50 hover:text-brand-600 transition"><i class="fas fa-edit text-xs"></i></button>
                 <button onclick="window.deletePlayer('${p.id}')" class="w-8 h-8 rounded-full bg-slate-100/90 dark:bg-slate-800/90 text-red-400 hover:bg-red-50 hover:text-red-500 transition"><i class="fas fa-trash text-xs"></i></button>
