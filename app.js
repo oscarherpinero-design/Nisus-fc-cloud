@@ -1673,13 +1673,81 @@ const playerId = document.getElementById('f-player').value, sel = document.getEl
 window.getPlayerDebts(playerId).debts.forEach(d => { const o = document.createElement('option'); o.value = d.id; o.textContent = `${d.desc.substring(0,35)} - ${d.amount.toFixed(2)}`; sel.appendChild(o); });
 };
 window.handleSpecificDebtSelect = function() { const debtId = document.getElementById('f-specific-debt').value; if (!debtId) return; const playerId = document.getElementById('f-player').value; const debt = window.getPlayerDebts(playerId).debts.find(d => d.id === debtId); if (debt) document.getElementById('f-amount').value = debt.amount.toFixed(2); };
+window.editTransaction = function(id) {
+    if (!window.isAdmin) return window.showToast('Solo Lectura', true);
+    const t = (window.finances || []).find(x => x && x.id === id);
+    if (!t) return;
+
+    document.getElementById('finances-form').reset();
+    document.getElementById('f-id').value = t.id;
+    document.getElementById('f-type').value = t.type || 'income';
+    document.getElementById('fin-form-title').innerHTML = t.type === 'income'
+        ? '<i class="fas fa-edit text-green-500 mr-2"></i>Editar Ingreso'
+        : '<i class="fas fa-edit text-red-500 mr-2"></i>Editar Egreso';
+
+    const catSelect = document.getElementById('f-category');
+    catSelect.innerHTML = '';
+    const cats = finCategories[t.type] ? [...finCategories[t.type]] : [];
+    if (t.category && !cats.includes(t.category)) cats.push(t.category);
+    cats.forEach(c => {
+        const o = document.createElement('option');
+        o.value = c; o.textContent = c;
+        catSelect.appendChild(o);
+    });
+    catSelect.value = t.category || cats[0] || '';
+
+    document.getElementById('f-amount').value = t.amount ?? '';
+    document.getElementById('f-date').value = t.date || new Date().toISOString().split('T')[0];
+    document.getElementById('f-desc').value = t.description || '';
+
+    const matchSelect = document.getElementById('f-match');
+    matchSelect.innerHTML = '<option value="">Selecciona...</option>';
+    [...(window.matches || [])].sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0)).forEach(m => {
+        const o = document.createElement('option');
+        o.value = m.id;
+        o.textContent = `${m.date ? new Date(m.date + 'T12:00:00').toLocaleDateString('es-ES', { day: '2-digit', month: 'short' }) : 'S/F'} - vs ${m.opponent}`;
+        matchSelect.appendChild(o);
+    });
+    matchSelect.value = t.matchId || '';
+
+    window.toggleMatchSelect();
+
+    if (t.playerId) {
+        const pSel = document.getElementById('f-player');
+        if (pSel) pSel.value = t.playerId;
+    }
+    if (t.category === 'Abono a Deuda (Jugador)') {
+        window.populateSpecificDebts();
+        const sdSel = document.getElementById('f-specific-debt');
+        if (sdSel && t.specificDebtId) {
+            if (!Array.from(sdSel.options).some(o => o.value === t.specificDebtId)) {
+                const opt = document.createElement('option');
+                opt.value = t.specificDebtId;
+                opt.textContent = 'Deuda vinculada actual';
+                sdSel.appendChild(opt);
+            }
+            sdSel.value = t.specificDebtId;
+        }
+    }
+
+    const rateSel = document.getElementById('f-rate-mode');
+    if (rateSel) rateSel.value = t.rateMode || 'eur';
+    const dueEl = document.getElementById('f-due-date');
+    if (dueEl) dueEl.value = t.dueDate || '';
+
+    window.calcArbitraje();
+    window.updateAdminUI();
+    window.showSection('financesForm');
+};
+
 window.saveTransaction = async function(e) {
     e.preventDefault();
     if (!window.isAdmin) return window.showToast('Solo Lectura', true);
     const btn = document.getElementById('btn-save-fin');
     btn.disabled = true; btn.textContent = "Guardando...";
 
-    const docId = document.getElementById('f-id').value || window.generateId();
+    const existingId = document.getElementById('f-id').value;
+    const docId = existingId || window.generateId();
     const type = document.getElementById('f-type').value;
     const category = document.getElementById('f-category').value;
     const amount = parseFloat(document.getElementById('f-amount').value);
@@ -1688,6 +1756,34 @@ window.saveTransaction = async function(e) {
     const matchId = document.getElementById('f-match').value || null;
     const playerId = document.getElementById('f-player').value || null;
     const specificDebtId = document.getElementById('f-specific-debt').value || null;
+
+    if (existingId) {
+        const rateMode = (category === 'Multa Tarjeta' || category === 'Arbitraje') ? 'eur' : (document.getElementById('f-rate-mode')?.value || 'eur');
+        const dueDate = (category === 'Cobro Manual' || category === 'Inscripción') ? (document.getElementById('f-due-date')?.value || '') : '';
+        const updateData = {
+            type,
+            amount: Number(amount.toFixed(2)),
+            date,
+            category,
+            description,
+            matchId,
+            playerId,
+            rateMode,
+            dueDate
+        };
+        if (category === 'Abono a Deuda (Jugador)') updateData.specificDebtId = specificDebtId;
+
+        try {
+            await db.collection(window.financesPath).doc(existingId).set(updateData, { merge: true });
+            window.showToast('Movimiento actualizado');
+            window.showSection('finances');
+        } catch (err) {
+            window.showToast('Error al actualizar', true);
+        } finally {
+            btn.disabled = false; btn.textContent = "Guardar";
+        }
+        return;
+    }
 
     const batch = db.batch();
 
@@ -1806,11 +1902,22 @@ return t.amount || 0;
 return 0;
 };
 window.monthlyCloseReport = function() {
-const now = new Date(); const currentMonth = now.toISOString().slice(0, 7); const monthName = now.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' }).toUpperCase();
-let inc = 0, exp = 0;
-window.finances.forEach(t => { if ((t.date || '').startsWith(currentMonth)) { if (t.type === 'income') inc += window.getValidCashAmount(t); else if (t.type === 'expense') exp += window.getValidCashAmount(t); } });
-let msg = `*📊 CIERRE DE MES NISUS FC - ${monthName}*\n\n🟩 *Ingresos del mes:* $${inc.toFixed(2)}\n🟥 *Egresos del mes:* $${exp.toFixed(2)}\n💵 *Balance Mensual:* $${(inc - exp).toFixed(2)}\n\n_Balance total histórico en caja:_ *$${document.getElementById('fin-balance').textContent}*\n\n¡Gracias a todos por mantener al club funcionando! ⚽`;
-navigator.clipboard.writeText(msg).then(() => window.showToast('Reporte copiado al portapapeles')).catch(() => window.showToast('Error al copiar', true));
+    if (!window.isAdmin) return window.showToast('Solo administradores', true);
+    const monthFilter = document.getElementById('tx-month-filter')?.value;
+    const targetMonth = (monthFilter && monthFilter !== 'all') ? monthFilter : new Date().toISOString().slice(0, 7);
+    const monthName = new Date(targetMonth + '-15T12:00:00').toLocaleDateString('es-ES', { month: 'long', year: 'numeric' }).toUpperCase();
+    let inc = 0, exp = 0;
+    (window.finances || []).forEach(t => {
+        if ((t?.date || '').startsWith(targetMonth)) {
+            if (t.type === 'income') inc += window.getValidCashAmount(t);
+            else if (t.type === 'expense') exp += window.getValidCashAmount(t);
+        }
+    });
+    const balanceTxt = document.getElementById('fin-balance')?.textContent || '$0.00';
+    const msg = `*📊 CIERRE DE MES NISUS FC - ${monthName}*\n\n🟩 *Ingresos del mes:* $${inc.toFixed(2)}\n🟥 *Egresos del mes:* $${exp.toFixed(2)}\n💵 *Balance Mensual:* $${(inc - exp).toFixed(2)}\n\n_Balance total histórico en caja:_ *${balanceTxt}*\n\n¡Gracias a todos por mantener al club funcionando! ⚽`;
+    navigator.clipboard.writeText(msg)
+        .then(() => window.showToast(`Cierre de ${monthName} copiado`))
+        .catch(() => window.showToast('Error al copiar', true));
 };
 window.sendDirectWhatsApp = function(playerId) {
 if (!window.isAdmin) return window.showToast('Solo administradores', true);
@@ -2299,7 +2406,7 @@ window.renderTransactionsHistory = function() {
                 receiptBtn = `<button onclick="window.downloadReceiptFromTx('${t.id}')" class="text-brand-500 hover:text-brand-600 w-8 h-8 rounded-lg hover:bg-brand-50 dark:hover:bg-brand-900/20 transition mr-1" title="Descargar Recibo"><i class="fas fa-file-invoice-dollar"></i></button>`;
             }
             const delCls = window.isAdmin ? '' : 'force-hidden';
-            transList.innerHTML += `<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition"><td class="px-6 py-4"><div class="flex items-center gap-3">${iconBadge}<div><p class="font-bold text-sm text-slate-800 dark:text-slate-200">${t?.category || 'Sin categoría'}</p><p class="text-[10px] text-slate-400">${t?.description || ''}${extra}</p></div></div></td><td class="px-6 py-4 text-right whitespace-nowrap">${displayAmt}<p class="text-[10px] text-slate-400">${dStr}</p></td><td class="px-6 py-4 text-right flex items-center justify-end">${receiptBtn}<button onclick="window.deleteTransaction('${t?.id}')" class="admin-only ${delCls} text-slate-400 hover:text-red-500 w-8 h-8 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition" title="Anular"><i class="fas fa-trash"></i></button></td></tr>`;
+            transList.innerHTML += `<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition"><td class="px-6 py-4"><div class="flex items-center gap-3">${iconBadge}<div><p class="font-bold text-sm text-slate-800 dark:text-slate-200">${t?.category || 'Sin categoría'}</p><p class="text-[10px] text-slate-400">${t?.description || ''}${extra}</p></div></div></td><td class="px-6 py-4 text-right whitespace-nowrap">${displayAmt}<p class="text-[10px] text-slate-400">${dStr}</p></td><td class="px-6 py-4 text-right flex items-center justify-end">${receiptBtn}<button onclick="window.editTransaction('${t?.id}')" class="admin-only ${delCls} text-slate-400 hover:text-brand-500 w-8 h-8 rounded-lg hover:bg-brand-50 dark:hover:bg-brand-900/20 transition mr-1" title="Editar"><i class="fas fa-edit"></i></button><button onclick="window.deleteTransaction('${t?.id}')" class="admin-only ${delCls} text-slate-400 hover:text-red-500 w-8 h-8 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition" title="Anular"><i class="fas fa-trash"></i></button></td></tr>`;
         });
     }
 
