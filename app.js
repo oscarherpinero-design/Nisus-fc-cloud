@@ -1829,35 +1829,48 @@ msg += `\n¡Gracias por tu apoyo para mantener el club al día!`;
 const url = `https://wa.me/?text=${encodeURIComponent(msg)}`; window.open(url, '_blank');
 };
 window.copyGroupMessage = function() {
-if (!window.isAdmin) return window.showToast('Solo el administrador puede usar esta función', true);
-const debtFilter = document.getElementById('debt-filter') ? document.getElementById('debt-filter').value : 'all';
-let filterName = "Estado de Pagos";
-if (debtFilter === 'mensualidad') filterName = "Cuotas Mensuales Pendientes";
-if (debtFilter === 'arbitraje') filterName = "Arbitrajes Pendientes";
-if (debtFilter === 'multa') filterName = "Multas Disciplinarias";
-const enMora = [], enPlazo = [];
-window.players.filter(p => !p.isStaff && (p.status === 'active' || !p.status)).sort((a,b) => (a.name||'').localeCompare(b.name||'')).forEach(p => {
-const d = window.getPlayerDebts(p.id); let totalFiltered = 0;
-if (debtFilter === 'all') { totalFiltered = d.total; }
-else {
-const filtered = d.debts.filter(x => window.matchesDebtFilter(x, debtFilter));
-totalFiltered = filtered.reduce((sum, x) => sum + x.amount, 0);
-}
-if (totalFiltered > 0.01) {
-const mor = window.getMorosityStatus(p.id);
-if (mor.status === 'mora') enMora.push(`🔴 ${p.name}: $${totalFiltered.toFixed(2)}`);
-else enPlazo.push(`🟡 ${p.name}: $${totalFiltered.toFixed(2)}`);
-}
-});
-let msg = `*NISUS FC - ${filterName}*\n\n`;
-if (debtFilter === 'all') msg += '⚠️ _Límite de pago para no entrar en mora: **Día 25** de cada mes._\n\n';
-if (enMora.length === 0 && enPlazo.length === 0) { msg += '✅ Todos los jugadores están al día con este concepto. ¡Gracias!'; }
-else {
-if (enMora.length > 0) msg += '🚨 *LISTA DE COBRO*\n' + enMora.join('\n') + '\n\n';
-if (enPlazo.length > 0) msg += '⏳ *EN PLAZO*\n' + enPlazo.join('\n') + '\n\n';
-msg += '_Gracias por su compromiso con el equipo._';
-}
-navigator.clipboard.writeText(msg).then(() => window.showToast('Lista copiada al portapapeles')).catch(() => window.showToast('Error al copiar', true));
+    if (!window.isAdmin) return window.showToast('Solo el administrador puede usar esta función', true);
+    const debtFilter = document.getElementById('debt-filter') ? document.getElementById('debt-filter').value : 'all';
+    let filterName = "Estado de Pagos";
+    if (debtFilter === 'mensualidad') filterName = "Cuotas Mensuales Pendientes";
+    if (debtFilter === 'arbitraje') filterName = "Arbitrajes Pendientes";
+    if (debtFilter === 'multa') filterName = "Multas Disciplinarias";
+
+    const enMora = [], enPlazo = [];
+    window.players.filter(p => !p.isStaff && (p.status === 'active' || !p.status)).sort((a, b) => (a.name || '').localeCompare(b.name || '')).forEach(p => {
+        const d = window.getPlayerDebts(p.id);
+        let totalFiltered = 0;
+        if (debtFilter === 'all') {
+            totalFiltered = d.total;
+        } else {
+            const filtered = d.debts.filter(x => window.matchesDebtFilter(x, debtFilter));
+            totalFiltered = filtered.reduce((sum, x) => sum + x.amount, 0);
+        }
+        if (totalFiltered > 0.01) {
+            const mor = window.getMorosityStatus(p.id);
+            if (mor.status === 'mora') enMora.push(`🔴 ${p.name}: $${totalFiltered.toFixed(2)}`);
+            else enPlazo.push(`🟡 ${p.name}: $${totalFiltered.toFixed(2)}`);
+        }
+    });
+
+    let msg = `*NISUS FC - ${filterName}*\n\n`;
+
+    if (enMora.length === 0 && enPlazo.length === 0) {
+        msg += '✅ Todos los jugadores están al día con este concepto. ¡Gracias!';
+    } else {
+        const deadlineInput = prompt('Fecha límite o nota de pago (ej: "antes del sábado", "hasta el viernes 5").\nDéjalo vacío si no quieres incluir fecha:');
+        if (deadlineInput === null) return;
+        if (deadlineInput.trim()) {
+            msg += `⏰ *Fecha límite de pago:* ${deadlineInput.trim()}\n\n`;
+        }
+        if (enMora.length > 0) msg += '🚨 *LISTA DE COBRO*\n' + enMora.join('\n') + '\n\n';
+        if (enPlazo.length > 0) msg += '⏳ *EN PLAZO*\n' + enPlazo.join('\n') + '\n\n';
+        msg += '_Gracias por su compromiso con el equipo._';
+    }
+
+    navigator.clipboard.writeText(msg)
+        .then(() => window.showToast('Lista copiada al portapapeles'))
+        .catch(() => window.showToast('Error al copiar', true));
 };
 window.exportFinancesCSV = function() {
 if (!window.isAdmin) return window.showToast('Solo administradores pueden exportar', true);
