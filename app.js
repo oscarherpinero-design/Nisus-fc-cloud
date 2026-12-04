@@ -74,9 +74,9 @@ if(typeof window.renderBirthdaysAvailability === 'function') window.renderBirthd
 if(sectionId === 'matches' && typeof window.renderMatches === 'function') window.renderMatches();
 if(sectionId === 'attendance' && typeof window.renderTrainings === 'function') window.renderTrainings();
 if((sectionId === 'dashboard' || sectionId === 'stats') && typeof window.updateDashboard === 'function') window.updateDashboard();
-if(sectionId === 'finances') {
-if(!window.currentFinTab && typeof window.switchFinancesTab === 'function') window.switchFinancesTab('resumen');
-if(typeof window.renderFinances === 'function') window.renderFinances();
+if (sectionId === 'finances') {
+    if (!window.currentFinTab && typeof window.switchFinancesTab === 'function') window.switchFinancesTab('resumen');
+    else if (typeof window.renderFinances === 'function') window.renderFinances();
 }
 if(sectionId === 'inventory' && typeof window.renderInventory === 'function') window.renderInventory();
 window.scrollTo(0,0);
@@ -2147,82 +2147,177 @@ window.matchesDebtFilter = function(debtItem, filterVal) {
     return false;
 };
 
-window.getPlayerDebts = function(playerId) {
-    let debts = [];
-    if (!playerId) return { total: 0, debts };
-    const allFin = window.finances || [];
+window._finCache = null;
+window.invalidateFinanceCache = function() { window._finCache = null; };
 
-    allFin.forEach(t => {
-        if (!t) return;
-        if (t.playerId === playerId && t.isPaid === false && (t.type === 'income' || t.category === 'Multa Tarjeta')) {
-            const abonos = allFin.filter(x => x && x.category === 'Abono a Deuda (Jugador)' && x.specificDebtId === t.id);
-            const totalAbonado = abonos.reduce((sum, x) => sum + (parseFloat(x.amount) || 0), 0);
-            const amt = (parseFloat(t.amount) || 0) - totalAbonado;
-            if (amt > 0.01) {
-                const m = t.matchId ? (window.matches || []).find(x => x && x.id === t.matchId) : null;
-                const mTxt = m ? ` (vs ${m.opponent})` : '';
-                const rawDesc = t.description || t.category || 'Deuda';
-                const lowerAll = `${t.category || ''} ${rawDesc}`.toLowerCase();
-                let typeKey = 'otro';
-                if (t.category === 'Cuota Mensual' || lowerAll.includes('mensual')) typeKey = 'mensualidad';
-                else if (t.category === 'Multa Tarjeta' || lowerAll.includes('multa')) typeKey = 'multa';
-                else if (lowerAll.includes('arbitraje')) typeKey = 'arbitraje';
+window._getFinanceCache = function() {
+    const fin = window.finances || [];
+    const mat = window.matches || [];
+    const ply = window.players || [];
+    const c = window._finCache;
+    if (c && c.finRef === fin && c.finLen === fin.length && c.matRef === mat && c.matLen === mat.length && c.plyRef === ply && c.plyLen === ply.length) {
+        return c;
+    }
 
-                const prefix = (t.category === 'Multa Tarjeta' && !rawDesc.toLowerCase().includes('multa')) ? 'Multa: ' : '';
-                const rateMode = (typeKey === 'multa' || typeKey === 'arbitraje') ? 'eur' : (t.rateMode || (typeKey === 'mensualidad' ? 'usd' : 'eur'));
-debts.push({ id: t.id, desc: prefix + rawDesc + mTxt, amount: amt, date: t.date || '', dueDate: t.dueDate || '', typeKey, rateMode });
+    const playerMap = new Map();
+    for (let i = 0; i < ply.length; i++) {
+        if (ply[i] && ply[i].id) playerMap.set(ply[i].id, ply[i]);
+    }
+
+    const matchMap = new Map();
+    for (let i = 0; i < mat.length; i++) {
+        if (mat[i] && mat[i].id) matchMap.set(mat[i].id, mat[i]);
+    }
+
+    const abonosByDebtId = new Map();
+    const abonosByPlayerDebt = new Map();
+    const generalAbonosByPlayer = new Map();
+    const debtIdsWithAbono = new Set();
+    const unpaidByPlayer = new Map();
+    const arbByPlayer = new Map();
+
+    for (let i = 0; i < fin.length; i++) {
+        const t = fin[i];
+        if (!t) continue;
+
+        if (t.category === 'Abono a Deuda (Jugador)') {
+            const amt = parseFloat(t.amount) || 0;
+            if (t.specificDebtId) {
+                debtIdsWithAbono.add(t.specificDebtId);
+                abonosByDebtId.set(t.specificDebtId, (abonosByDebtId.get(t.specificDebtId) || 0) + amt);
+                if (t.playerId) {
+                    const key = `${t.playerId}|${t.specificDebtId}`;
+                    abonosByPlayerDebt.set(key, (abonosByPlayerDebt.get(key) || 0) + amt);
+                }
+            } else if (t.playerId) {
+                let arr = generalAbonosByPlayer.get(t.playerId);
+                if (!arr) { arr = []; generalAbonosByPlayer.set(t.playerId, arr); }
+                arr.push(t);
             }
         }
 
+        if (t.playerId && t.isPaid === false && (t.type === 'income' || t.category === 'Multa Tarjeta')) {
+            let arr = unpaidByPlayer.get(t.playerId);
+            if (!arr) { arr = []; unpaidByPlayer.set(t.playerId, arr); }
+            arr.push(t);
+        }
+
         if (t.category === 'Arbitraje' && t.matchId) {
-            const match = (window.matches || []).find(m => m && m.id === t.matchId);
+            const match = matchMap.get(t.matchId);
             if (match && Array.isArray(match.lineup)) {
-                const validPlayers = match.lineup.filter(l => {
-                    const pObj = (window.players || []).find(x => x && x.id === l.playerId);
-                    return pObj && !pObj.isStaff;
-                });
-                const isCalledUp = validPlayers.some(l => l.playerId === playerId);
-                const hasPaid = Array.isArray(t.paidBy) && t.paidBy.includes(playerId);
-                if (isCalledUp && !hasPaid && validPlayers.length > 0) {
-                    const cuota = (parseFloat(t.amount) || 0) / validPlayers.length;
+                const validIds = [];
+                const seen = new Set();
+                for (let j = 0; j < match.lineup.length; j++) {
+                    const pid = match.lineup[j]?.playerId;
+                    if (!pid || seen.has(pid)) continue;
+                    const pObj = playerMap.get(pid);
+                    if (pObj && !pObj.isStaff) {
+                        seen.add(pid);
+                        validIds.push(pid);
+                    }
+                }
+                if (validIds.length > 0) {
+                    const cuota = (parseFloat(t.amount) || 0) / validIds.length;
+                    const paidSet = new Set(Array.isArray(t.paidBy) ? t.paidBy : []);
                     const arbId = 'arb_' + t.id;
-                    const abonosArb = allFin.filter(x => x && x.category === 'Abono a Deuda (Jugador)' && x.playerId === playerId && x.specificDebtId === arbId);
-                    const abonadoArb = abonosArb.reduce((sum, x) => sum + (parseFloat(x.amount) || 0), 0);
-                    const restArb = cuota - abonadoArb;
-                    if (restArb > 0.01) {
-                        debts.push({ id: arbId, desc: `Cuota Arbitraje: vs ${match.opponent}`, amount: restArb, date: t.date || '', dueDate: '', typeKey: 'arbitraje', rateMode: 'eur' });
+                    for (let j = 0; j < validIds.length; j++) {
+                        const pid = validIds[j];
+                        if (paidSet.has(pid)) continue;
+                        let arr = arbByPlayer.get(pid);
+                        if (!arr) { arr = []; arbByPlayer.set(pid, arr); }
+                        arr.push({ id: arbId, opponent: match.opponent, cuota, date: t.date || '' });
                     }
                 }
             }
         }
-    });
+    }
 
-    debts.sort((a, b) => new Date(a.date || '1970-01-01') - new Date(b.date || '1970-01-01'));
-    const generalAbonos = allFin
-        .filter(x => x && x.category === 'Abono a Deuda (Jugador)' && x.playerId === playerId && !x.specificDebtId)
-        .sort((a, b) => new Date(a.date || '1970-01-01') - new Date(b.date || '1970-01-01'));
+    const cache = {
+        finRef: fin, finLen: fin.length,
+        matRef: mat, matLen: mat.length,
+        plyRef: ply, plyLen: ply.length,
+        playerMap, matchMap,
+        abonosByDebtId, abonosByPlayerDebt, generalAbonosByPlayer,
+        debtIdsWithAbono, unpaidByPlayer, arbByPlayer,
+        debtsByPlayer: new Map(),
+        morosityByPlayer: new Map()
+    };
+    window._finCache = cache;
+    return cache;
+};
 
-    generalAbonos.forEach(ab => {
-        let rem = parseFloat(ab.amount) || 0;
-        const abDate = ab.date || '9999-12-31';
-        debts.forEach(d => {
-            if (rem <= 0.01 || d.amount <= 0.01) return;
-            if (!d.date || d.date <= abDate) {
-                const used = Math.min(rem, d.amount);
-                d.amount -= used;
-                rem -= used;
+window.getPlayerDebts = function(playerId) {
+    if (!playerId) return { total: 0, debts: [] };
+    const cache = window._getFinanceCache();
+    if (cache.debtsByPlayer.has(playerId)) return cache.debtsByPlayer.get(playerId);
+
+    let debts = [];
+    const unpaid = cache.unpaidByPlayer.get(playerId) || [];
+    for (let i = 0; i < unpaid.length; i++) {
+        const t = unpaid[i];
+        const totalAbonado = cache.abonosByDebtId.get(t.id) || 0;
+        const amt = (parseFloat(t.amount) || 0) - totalAbonado;
+        if (amt > 0.01) {
+            const m = t.matchId ? cache.matchMap.get(t.matchId) : null;
+            const mTxt = m ? ` (vs ${m.opponent})` : '';
+            const rawDesc = t.description || t.category || 'Deuda';
+            const lowerAll = `${t.category || ''} ${rawDesc}`.toLowerCase();
+            let typeKey = 'otro';
+            if (t.category === 'Cuota Mensual' || lowerAll.includes('mensual')) typeKey = 'mensualidad';
+            else if (t.category === 'Multa Tarjeta' || lowerAll.includes('multa')) typeKey = 'multa';
+            else if (lowerAll.includes('arbitraje')) typeKey = 'arbitraje';
+
+            const prefix = (t.category === 'Multa Tarjeta' && !rawDesc.toLowerCase().includes('multa')) ? 'Multa: ' : '';
+            const rateMode = (typeKey === 'multa' || typeKey === 'arbitraje') ? 'eur' : (t.rateMode || (typeKey === 'mensualidad' ? 'usd' : 'eur'));
+            debts.push({ id: t.id, desc: prefix + rawDesc + mTxt, amount: amt, date: t.date || '', dueDate: t.dueDate || '', typeKey, rateMode });
+        }
+    }
+
+    const arbs = cache.arbByPlayer.get(playerId) || [];
+    for (let i = 0; i < arbs.length; i++) {
+        const a = arbs[i];
+        const abonadoArb = cache.abonosByPlayerDebt.get(`${playerId}|${a.id}`) || 0;
+        const restArb = a.cuota - abonadoArb;
+        if (restArb > 0.01) {
+            debts.push({ id: a.id, desc: `Cuota Arbitraje: vs ${a.opponent}`, amount: restArb, date: a.date, dueDate: '', typeKey: 'arbitraje', rateMode: 'eur' });
+        }
+    }
+
+    if (debts.length > 1) {
+        debts.sort((a, b) => (a.date || '1970-01-01').localeCompare(b.date || '1970-01-01'));
+    }
+
+    const generalAbonos = cache.generalAbonosByPlayer.get(playerId);
+    if (generalAbonos && generalAbonos.length > 0 && debts.length > 0) {
+        const sortedAb = [...generalAbonos].sort((a, b) => (a.date || '1970-01-01').localeCompare(b.date || '1970-01-01'));
+        for (let i = 0; i < sortedAb.length; i++) {
+            let rem = parseFloat(sortedAb[i].amount) || 0;
+            const abDate = sortedAb[i].date || '9999-12-31';
+            for (let j = 0; j < debts.length; j++) {
+                if (rem <= 0.01) break;
+                if (debts[j].amount <= 0.01) continue;
+                if (!debts[j].date || debts[j].date <= abDate) {
+                    const used = Math.min(rem, debts[j].amount);
+                    debts[j].amount -= used;
+                    rem -= used;
+                }
             }
-        });
-    });
+        }
+    }
 
     debts = debts.filter(d => d.amount > 0.01);
     const total = debts.reduce((sum, d) => sum + d.amount, 0);
-    return { total: total > 0.01 ? total : 0, debts };
+    const result = { total: total > 0.01 ? total : 0, debts };
+    cache.debtsByPlayer.set(playerId, result);
+    return result;
 };
 
+window._lastDebtSyncTime = 0;
 window.syncPlayersDebtFields = async function() {
     if (!window.isAdmin || !window.isReady || window._syncingDebts) return;
+    if (Date.now() - window._lastDebtSyncTime < 30000) return;
     window._syncingDebts = true;
+    window._lastDebtSyncTime = Date.now();
     try {
         const batch = db.batch();
         let count = 0;
@@ -2243,30 +2338,42 @@ window.syncPlayersDebtFields = async function() {
         window._syncingDebts = false;
     }
 };
+
 window.getMorosityStatus = function(playerId) {
+    const cache = window._getFinanceCache();
+    if (cache.morosityByPlayer.has(playerId)) return cache.morosityByPlayer.get(playerId);
+
     const dData = window.getPlayerDebts(playerId);
-    if (dData.total <= 0.01) return { status: 'aldia', label: 'Al Día', color: 'green' };
-    const todayStr = new Date().toISOString().split('T')[0];
-    let hasVencida = false;
-    dData.debts.forEach(d => {
-        if (d.typeKey === 'arbitraje' || d.typeKey === 'multa') {
-            if (d.date && /^\d{4}-\d{2}-\d{2}$/.test(d.date)) {
-                const limitDate = new Date(d.date + 'T12:00:00');
-                limitDate.setDate(limitDate.getDate() + 1);
-                const limitStr = limitDate.toISOString().split('T')[0];
-                if (todayStr > limitStr) hasVencida = true;
-            } else {
-                hasVencida = true;
+    let res;
+    if (dData.total <= 0.01) {
+        res = { status: 'aldia', label: 'Al Día', color: 'green' };
+    } else {
+        const todayStr = new Date().toISOString().split('T')[0];
+        let hasVencida = false;
+        for (let i = 0; i < dData.debts.length; i++) {
+            const d = dData.debts[i];
+            if (d.typeKey === 'arbitraje' || d.typeKey === 'multa') {
+                if (d.date && /^\d{4}-\d{2}-\d{2}$/.test(d.date)) {
+                    const limitDate = new Date(d.date + 'T12:00:00');
+                    limitDate.setDate(limitDate.getDate() + 1);
+                    if (todayStr > limitDate.toISOString().split('T')[0]) { hasVencida = true; break; }
+                } else {
+                    hasVencida = true; break;
+                }
+            } else if (d.dueDate && /^\d{4}-\d{2}-\d{2}$/.test(d.dueDate)) {
+                if (todayStr > d.dueDate) { hasVencida = true; break; }
+            } else if (d.typeKey === 'mensualidad' && d.date && typeof d.date === 'string') {
+                const parts = d.date.split('-');
+                if (parts.length === 3 && todayStr > `${parts[0]}-${parts[1]}-25`) { hasVencida = true; break; }
             }
-        } else if (d.dueDate && /^\d{4}-\d{2}-\d{2}$/.test(d.dueDate)) {
-            if (todayStr > d.dueDate) hasVencida = true;
-        } else if (d.typeKey === 'mensualidad' && d.date && typeof d.date === 'string') {
-            const parts = d.date.split('-');
-            if (parts.length === 3 && todayStr > `${parts[0]}-${parts[1]}-25`) hasVencida = true;
         }
-    });
-    if (hasVencida) return { status: 'mora', label: 'En Mora', color: 'red' };
-    return { status: 'plazo', label: 'En Plazo', color: 'yellow' };
+        res = hasVencida
+            ? { status: 'mora', label: 'En Mora', color: 'red' }
+            : { status: 'plazo', label: 'En Plazo', color: 'yellow' };
+    }
+
+    cache.morosityByPlayer.set(playerId, res);
+    return res;
 };
 window.newTransaction = function(type) {
 document.getElementById('finances-form').reset(); document.getElementById('f-id').value = ''; document.getElementById('f-type').value = type; document.getElementById('fin-form-title').innerHTML = type === 'income' ? '<i class="fas fa-arrow-down text-green-500 mr-2"></i>Nuevo Ingreso' : '<i class="fas fa-arrow-up text-red-500 mr-2"></i>Nuevo Egreso';
@@ -2521,15 +2628,17 @@ if(activeTab) activeTab.classList.remove('hidden'); if(activeBtn) activeBtn.clas
 window.renderFinances();
 };
 window.getValidCashAmount = function(t) {
-if (t.type === 'expense') return t.amount || 0;
-if (t.type === 'income') {
-if (t.isPaid === false) return 0;
-if (t.isPaid === true && (t.category === 'Cuota Mensual' || t.category === 'Cobro Manual')) {
-const hasAbono = window.finances.some(x => x.category === 'Abono a Deuda (Jugador)' && x.specificDebtId === t.id); if (hasAbono) return 0;
-}
-return t.amount || 0;
-}
-return 0;
+    if (!t) return 0;
+    if (t.type === 'expense') return t.amount || 0;
+    if (t.type === 'income') {
+        if (t.isPaid === false) return 0;
+        if (t.isPaid === true && (t.category === 'Cuota Mensual' || t.category === 'Cobro Manual')) {
+            const cache = window._getFinanceCache();
+            if (cache.debtIdsWithAbono.has(t.id)) return 0;
+        }
+        return t.amount || 0;
+    }
+    return 0;
 };
 window.monthlyCloseReport = function() {
     if (!window.isAdmin) return window.showToast('Solo administradores', true);
@@ -2726,107 +2835,6 @@ window.initExchangeRate = function() {
         if (saved.date !== today) window.fetchVenezuelaRates(true);
     }
 };
-window.setDebtFilterChip = function(val) {
-    const sel = document.getElementById('debt-filter');
-    if (sel) sel.value = val;
-    window.renderFinances();
-};
-
-window.setTxTypeFilterChip = function(val) {
-    const sel = document.getElementById('tx-type-filter');
-    if (sel) sel.value = val;
-    if (typeof window.renderTransactionsHistory === 'function') window.renderTransactionsHistory();
-    window.renderFinancesFilterChips();
-};
-
-window.renderFinancesFilterChips = function() {
-    // 1. Chips para filtro de Deudores
-    const debtSel = document.getElementById('debt-filter');
-    const debtorsList = document.getElementById('debtors-list');
-    if (debtSel && debtorsList && debtorsList.parentNode) {
-        debtSel.classList.add('hidden');
-        let debtBar = document.getElementById('debt-filter-chips');
-        if (!debtBar) {
-            debtBar = document.createElement('div');
-            debtBar.id = 'debt-filter-chips';
-            debtBar.className = 'px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center gap-1.5 overflow-x-auto';
-            debtorsList.parentNode.insertBefore(debtBar, debtorsList);
-        }
-
-        const activePlayers = (window.players || []).filter(p => p && !p.isStaff && (p.status === 'active' || !p.status));
-        const counts = { all: 0, mensualidad: 0, arbitraje: 0, multa: 0 };
-        activePlayers.forEach(p => {
-            const d = typeof window.getPlayerDebts === 'function' ? window.getPlayerDebts(p.id) : { total: 0, debts: [] };
-            if (d.total > 0.01) counts.all++;
-            ['mensualidad', 'arbitraje', 'multa'].forEach(k => {
-                const sub = d.debts.filter(x => window.matchesDebtFilter(x, k)).reduce((s, x) => s + x.amount, 0);
-                if (sub > 0.01) counts[k]++;
-            });
-        });
-
-        const curDebt = debtSel.value || 'all';
-        const debtOpts = [
-            { val: 'all',         lbl: 'Todos',       icon: 'fa-layer-group', activeCls: 'bg-brand-600 text-white border-brand-500 shadow-sm' },
-            { val: 'mensualidad', lbl: 'Mensualidad', icon: 'fa-calendar-alt', activeCls: 'bg-sky-600 text-white border-sky-500 shadow-sm' },
-            { val: 'arbitraje',   lbl: 'Arbitraje',   icon: 'fa-whistle',      activeCls: 'bg-amber-500 text-white border-amber-400 shadow-sm' },
-            { val: 'multa',       lbl: 'Multas',      icon: 'fa-square',       activeCls: 'bg-red-500 text-white border-red-400 shadow-sm' }
-        ];
-        const idleCls = 'bg-white/65 dark:bg-slate-800/65 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:bg-white dark:hover:bg-slate-800';
-
-        debtBar.innerHTML = debtOpts.map(o => {
-            const isAct = curDebt === o.val;
-            const cnt = counts[o.val] || 0;
-            const iconHtml = o.val === 'multa'
-                ? '<span class="text-[10px]">🟨</span>'
-                : (o.val === 'arbitraje' ? '<i class="fas fa-gavel text-[10px]"></i>' : `<i class="fas ${o.icon} text-[10px]"></i>`);
-            const badgeCls = isAct
-                ? 'bg-white/25 text-white'
-                : 'bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300';
-            return `
-                <button type="button" onclick="window.setDebtFilterChip('${o.val}')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[11px] font-black whitespace-nowrap shrink-0 transition ${isAct ? o.activeCls : idleCls}">
-                    ${iconHtml}
-                    <span>${o.lbl}</span>
-                    <span class="px-1.5 py-0.2 rounded-full text-[9px] font-black ${badgeCls}">${cnt}</span>
-                </button>`;
-        }).join('');
-    }
-
-    // 2. Chips para filtro de Movimientos
-    const txSel = document.getElementById('tx-type-filter');
-    const transList = document.getElementById('transactions-list');
-    if (txSel && transList) {
-        txSel.classList.add('hidden');
-        const tableWrap = transList.closest('.overflow-x-auto') || transList.closest('table');
-        if (tableWrap && tableWrap.parentNode) {
-            let txBar = document.getElementById('tx-type-filter-chips');
-            if (!txBar) {
-                txBar = document.createElement('div');
-                txBar.id = 'tx-type-filter-chips';
-                txBar.className = 'px-4 sm:px-6 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center gap-1.5 overflow-x-auto';
-                tableWrap.parentNode.insertBefore(txBar, tableWrap);
-            }
-
-            const curTx = txSel.value || 'all';
-            const txOpts = [
-                { val: 'all',     lbl: 'Todos',      icon: 'fa-list',       activeCls: 'bg-brand-600 text-white border-brand-500 shadow-sm' },
-                { val: 'income',  lbl: 'Ingresos',   icon: 'fa-arrow-down', activeCls: 'bg-emerald-600 text-white border-emerald-500 shadow-sm' },
-                { val: 'expense', lbl: 'Egresos',    icon: 'fa-arrow-up',   activeCls: 'bg-red-500 text-white border-red-400 shadow-sm' },
-                { val: 'pending', lbl: 'Pendientes', icon: 'fa-clock',      activeCls: 'bg-amber-500 text-white border-amber-400 shadow-sm' }
-            ];
-            const idleCls = 'bg-white/65 dark:bg-slate-800/65 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:bg-white dark:hover:bg-slate-800';
-
-            txBar.innerHTML = txOpts.map(o => {
-                const isAct = curTx === o.val;
-                return `
-                    <button type="button" onclick="window.setTxTypeFilterChip('${o.val}')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[11px] font-black whitespace-nowrap shrink-0 transition ${isAct ? o.activeCls : idleCls}">
-                        <i class="fas ${o.icon} text-[10px]"></i>
-                        <span>${o.lbl}</span>
-                    </button>`;
-            }).join('');
-        }
-    }
-};
-window.renderFinances = function() {
 window.renderFinancesSolvencyBar = function() {
     const elB = document.getElementById('fin-balance');
     const elI = document.getElementById('fin-income');
@@ -2859,14 +2867,15 @@ window.renderFinancesSolvencyBar = function() {
     barEl.classList.remove('hidden');
 
     let alDia = 0, enPlazo = 0, enMora = 0, porCobrar = 0;
-    active.forEach(p => {
-        const d = typeof window.getPlayerDebts === 'function' ? window.getPlayerDebts(p.id) : { total: 0 };
+    for (let i = 0; i < active.length; i++) {
+        const p = active[i];
+        const d = window.getPlayerDebts(p.id);
         porCobrar += d.total || 0;
-        const mor = typeof window.getMorosityStatus === 'function' ? window.getMorosityStatus(p.id) : { status: d.total > 0.01 ? 'mora' : 'aldia' };
+        const mor = window.getMorosityStatus(p.id);
         if (mor.status === 'aldia') alDia++;
         else if (mor.status === 'plazo') enPlazo++;
         else enMora++;
-    });
+    }
 
     const pctOk = Math.round((alDia / total) * 100);
     const pctPlazo = Math.round((enPlazo / total) * 100);
@@ -2905,116 +2914,162 @@ window.renderFinancesSolvencyBar = function() {
             </div>
             <div class="text-slate-600 dark:text-slate-300">Por cobrar: <span class="font-black text-slate-900 dark:text-white">$${porCobrar.toFixed(2)}</span>${bsTxt}</div>
         </div>`;
-};    
-if (typeof window.renderFinancesTicker === 'function') window.renderFinancesTicker();
-if (typeof window.syncPlayersDebtFields === 'function') window.syncPlayersDebtFields();
-if (typeof window.renderFinancesSolvencyBar === 'function') window.renderFinancesSolvencyBar();
-if (typeof window.renderFinancesFilterChips === 'function') window.renderFinancesFilterChips();    
-let income = 0, expense = 0;
-(window.finances || []).forEach(t => {
-if(!t) return;
-if (t.type === 'income') income += window.getValidCashAmount(t);
-else if (t.type === 'expense') expense += window.getValidCashAmount(t);
-});
-const balance = income - expense;
-const elB = document.getElementById('fin-balance'); if(elB) elB.textContent = `$${balance.toFixed(2)}`;
-const elI = document.getElementById('fin-income'); if(elI) elI.textContent = `+$${income.toFixed(2)}`;
-const elE = document.getElementById('fin-expense'); if(elE) elE.textContent = `-$${expense.toFixed(2)}`;
-const b_bs = document.getElementById('fin-balance-bs'); const i_bs = document.getElementById('fin-income-bs'); const e_bs = document.getElementById('fin-expense-bs');
-if (window.currentExchangeRate) {
-if(b_bs) b_bs.textContent = `≈ ${(balance * window.currentExchangeRate).toFixed(2)} Bs`;
-if(i_bs) i_bs.textContent = `≈ ${(income * window.currentExchangeRate).toFixed(2)} Bs`;
-if(e_bs) e_bs.textContent = `≈ ${(expense * window.currentExchangeRate).toFixed(2)} Bs`;
-} else {
-if(b_bs) b_bs.textContent = ''; if(i_bs) i_bs.textContent = ''; if(e_bs) e_bs.textContent = '';
-}
-if (window.currentFinTab === 'cobros' && typeof window.renderMonthlyDues === 'function') window.renderMonthlyDues();
-const debtorsList = document.getElementById('debtors-list');
-if (debtorsList) {
-debtorsList.innerHTML = ''; let hasDebtors = false;
-const debtFilter = document.getElementById('debt-filter') ? document.getElementById('debt-filter').value : 'all';
-(window.players || []).filter(p => p && !p.isStaff && (p.status === 'active' || !p.status)).sort((a,b) => (a?.name||'').localeCompare(b?.name||'')).forEach(p => {
-const debtData = window.getPlayerDebts(p.id); let totalDebt = 0;
-if (debtFilter === 'all') { totalDebt = debtData.total; }
-else {
-const filtered = debtData.debts.filter(d => window.matchesDebtFilter(d, debtFilter));
-totalDebt = filtered.reduce((sum, d) => sum + d.amount, 0);
-}
-if (totalDebt > 0.01) {
-hasDebtors = true;
-const validName = (typeof p.name === 'string' && p.name.trim() !== '') ? p.name.trim() : '?';
-const ini = validName.charAt(0).toUpperCase();
-const img = p.image ? `<img src="${p.image}" class="w-10 h-10 rounded-full object-cover shadow-sm">` : `<div class="w-10 h-10 rounded-full bg-brand-100 dark:bg-brand-900/50 text-brand-600 font-black flex items-center justify-center shadow-sm">${ini}</div>`;
-let bsEquivalent = window.currentExchangeRate ? `<span class="text-[9px] text-slate-400 block mt-0.5">≈ ${(totalDebt * window.currentExchangeRate).toFixed(2)} Bs</span>` : '';
-const rowAction = window.isAdmin ? `onclick="window.openPlayerFinancialReport('${p.id}')" class="flex items-center justify-between p-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition cursor-pointer border-b border-slate-100 dark:border-slate-800 last:border-0"` : `class="flex items-center justify-between p-4 border-b border-slate-100 dark:border-slate-800 last:border-0"`;
-const adminButtons = window.isAdmin ? `<div class="flex items-center gap-2 mt-1"><button onclick="event.stopPropagation(); window.sendDirectWhatsApp('${p.id}')" class="w-6 h-6 rounded bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400 hover:bg-green-200 dark:hover:bg-green-900/50 flex items-center justify-center transition shadow-sm" title="Enviar recordatorio"><i class="fab fa-whatsapp"></i></button><span class="text-[9px] text-brand-600 dark:text-brand-400 font-bold uppercase cursor-pointer px-2 py-1 bg-brand-50 rounded" onclick="event.stopPropagation(); window.openPaySpecific('${p.id}')">💰 Pagar</span></div>` : ``;
-const mor = window.getMorosityStatus(p.id);
-const isMora = mor.status === 'mora';
-const statusBadge = isMora
-    ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 mt-1 rounded text-[8px] font-black uppercase tracking-widest border bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 border-red-200 dark:border-red-800 shadow-sm"><i class="fas fa-exclamation-triangle"></i> EN MORA</span>`
-    : `<span class="inline-flex items-center gap-1 px-2 py-0.5 mt-1 rounded text-[8px] font-black uppercase tracking-widest border bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800 shadow-sm"><i class="fas fa-clock"></i> EN PLAZO</span>`;
-const amtColor = isMora ? 'text-red-500' : 'text-amber-500';
-debtorsList.innerHTML += `<li ${rowAction}><div class="flex items-center gap-3 w-[60%]">${img}<div class="min-w-0"><p class="font-bold text-sm text-slate-800 dark:text-slate-200 truncate">${validName}</p>${statusBadge}</div></div><div class="text-right shrink-0 flex flex-col items-end gap-1"><p class="font-black text-lg leading-none ${amtColor}">$${totalDebt.toFixed(2)}</p>${bsEquivalent}${adminButtons}</div></li>`;}
-});
-if (!hasDebtors) debtorsList.innerHTML = '<li class="p-6 text-center text-sm text-slate-500 font-medium">No hay deudas en esta categoría</li>';
-}
-if (typeof window.renderTransactionsHistory === 'function') window.renderTransactionsHistory();
-if (window.currentFinTab === 'resumen' || !window.currentFinTab) {
-setTimeout(() => { if (typeof window.renderCashflowChart === 'function') window.renderCashflowChart(); if (typeof window.renderExpensesDonutChart === 'function') window.renderExpensesDonutChart(); }, 150);
-}
 };
-window.renderTransactionsHistory = function() {
+
+window.renderFinances = function() {
+    window._getFinanceCache();
+    if (typeof window.renderFinancesTicker === 'function') window.renderFinancesTicker();
+    if (typeof window.renderFinancesSolvencyBar === 'function') window.renderFinancesSolvencyBar();
+    if (typeof window.renderFinancesFilterChips === 'function') window.renderFinancesFilterChips();
+
+    let income = 0, expense = 0;
+    const allFin = window.finances || [];
+    for (let i = 0; i < allFin.length; i++) {
+        const t = allFin[i];
+        if (!t) continue;
+        if (t.type === 'income') income += window.getValidCashAmount(t);
+        else if (t.type === 'expense') expense += window.getValidCashAmount(t);
+    }
+    const balance = income - expense;
+    const elB = document.getElementById('fin-balance'); if (elB) elB.textContent = `$${balance.toFixed(2)}`;
+    const elI = document.getElementById('fin-income'); if (elI) elI.textContent = `+$${income.toFixed(2)}`;
+    const elE = document.getElementById('fin-expense'); if (elE) elE.textContent = `-$${expense.toFixed(2)}`;
+    const b_bs = document.getElementById('fin-balance-bs'), i_bs = document.getElementById('fin-income-bs'), e_bs = document.getElementById('fin-expense-bs');
+    if (window.currentExchangeRate) {
+        if (b_bs) b_bs.textContent = `≈ ${(balance * window.currentExchangeRate).toFixed(2)} Bs`;
+        if (i_bs) i_bs.textContent = `≈ ${(income * window.currentExchangeRate).toFixed(2)} Bs`;
+        if (e_bs) e_bs.textContent = `≈ ${(expense * window.currentExchangeRate).toFixed(2)} Bs`;
+    } else {
+        if (b_bs) b_bs.textContent = ''; if (i_bs) i_bs.textContent = ''; if (e_bs) e_bs.textContent = '';
+    }
+
+    if (window.currentFinTab === 'cobros' && typeof window.renderMonthlyDues === 'function') window.renderMonthlyDues();
+
+    const debtorsList = document.getElementById('debtors-list');
+    if (debtorsList) {
+        const debtFilter = document.getElementById('debt-filter') ? document.getElementById('debt-filter').value : 'all';
+        const rows = [];
+        const activePlayers = (window.players || [])
+            .filter(p => p && !p.isStaff && (p.status === 'active' || !p.status))
+            .sort((a, b) => (a?.name || '').localeCompare(b?.name || ''));
+
+        for (let i = 0; i < activePlayers.length; i++) {
+            const p = activePlayers[i];
+            const debtData = window.getPlayerDebts(p.id);
+            let totalDebt = 0;
+            if (debtFilter === 'all') {
+                totalDebt = debtData.total;
+            } else {
+                for (let j = 0; j < debtData.debts.length; j++) {
+                    if (window.matchesDebtFilter(debtData.debts[j], debtFilter)) totalDebt += debtData.debts[j].amount;
+                }
+            }
+            if (totalDebt <= 0.01) continue;
+
+            const validName = (typeof p.name === 'string' && p.name.trim() !== '') ? p.name.trim() : '?';
+            const ini = validName.charAt(0).toUpperCase();
+            const img = p.image ? `<img src="${p.image}" loading="lazy" class="w-10 h-10 rounded-full object-cover shadow-sm">` : `<div class="w-10 h-10 rounded-full bg-brand-100 dark:bg-brand-900/50 text-brand-600 font-black flex items-center justify-center shadow-sm">${ini}</div>`;
+            const bsEquivalent = window.currentExchangeRate ? `<span class="text-[9px] text-slate-400 block mt-0.5">≈ ${(totalDebt * window.currentExchangeRate).toFixed(2)} Bs</span>` : '';
+            const rowAction = window.isAdmin ? `onclick="window.openPlayerFinancialReport('${p.id}')" class="flex items-center justify-between p-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition cursor-pointer border-b border-slate-100 dark:border-slate-800 last:border-0"` : `class="flex items-center justify-between p-4 border-b border-slate-100 dark:border-slate-800 last:border-0"`;
+            const adminButtons = window.isAdmin ? `<div class="flex items-center gap-2 mt-1"><button onclick="event.stopPropagation(); window.sendDirectWhatsApp('${p.id}')" class="w-6 h-6 rounded bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400 hover:bg-green-200 dark:hover:bg-green-900/50 flex items-center justify-center transition shadow-sm" title="Enviar recordatorio"><i class="fab fa-whatsapp"></i></button><span class="text-[9px] text-brand-600 dark:text-brand-400 font-bold uppercase cursor-pointer px-2 py-1 bg-brand-50 rounded" onclick="event.stopPropagation(); window.openPaySpecific('${p.id}')">💰 Pagar</span></div>` : ``;
+            const mor = window.getMorosityStatus(p.id);
+            const isMora = mor.status === 'mora';
+            const statusBadge = isMora
+                ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 mt-1 rounded text-[8px] font-black uppercase tracking-widest border bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 border-red-200 dark:border-red-800 shadow-sm"><i class="fas fa-exclamation-triangle"></i> EN MORA</span>`
+                : `<span class="inline-flex items-center gap-1 px-2 py-0.5 mt-1 rounded text-[8px] font-black uppercase tracking-widest border bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800 shadow-sm"><i class="fas fa-clock"></i> EN PLAZO</span>`;
+            const amtColor = isMora ? 'text-red-500' : 'text-amber-500';
+            rows.push(`<li ${rowAction}><div class="flex items-center gap-3 w-[60%]">${img}<div class="min-w-0"><p class="font-bold text-sm text-slate-800 dark:text-slate-200 truncate">${validName}</p>${statusBadge}</div></div><div class="text-right shrink-0 flex flex-col items-end gap-1"><p class="font-black text-lg leading-none ${amtColor}">$${totalDebt.toFixed(2)}</p>${bsEquivalent}${adminButtons}</div></li>`);
+        }
+        debtorsList.innerHTML = rows.length > 0 ? rows.join('') : '<li class="p-6 text-center text-sm text-slate-500 font-medium">No hay deudas en esta categoría</li>';
+    }
+
+    if (typeof window.renderTransactionsHistory === 'function') window.renderTransactionsHistory(false);
+
+    if (window.currentFinTab === 'resumen' || !window.currentFinTab) {
+        requestAnimationFrame(() => {
+            if (typeof window.renderCashflowChart === 'function') window.renderCashflowChart();
+            if (typeof window.renderExpensesDonutChart === 'function') window.renderExpensesDonutChart();
+        });
+    }
+
+    // Sincronización en segundo plano sin bloquear el render
+    if (window.isAdmin && typeof window.syncPlayersDebtFields === 'function') {
+        setTimeout(() => window.syncPlayersDebtFields(), 1500);
+    }
+};
+
+window.txDisplayLimit = 35;
+window.loadMoreTransactions = function() {
+    window.txDisplayLimit += 40;
+    window.renderTransactionsHistory(true);
+};
+
+window.renderTransactionsHistory = function(keepLimit = false) {
     const transList = document.getElementById('transactions-list');
     if (!transList) return;
+    if (!keepLimit) window.txDisplayLimit = 35;
 
-    const allTx = [...(window.finances || [])].filter(Boolean).sort((a, b) => new Date(b?.date || 0) - new Date(a?.date || 0));
+    const cache = window._getFinanceCache();
+    const allTx = [...(window.finances || [])].filter(Boolean).sort((a, b) => (b?.date || '').localeCompare(a?.date || ''));
 
     const monthSel = document.getElementById('tx-month-filter');
     if (monthSel) {
         const curMonth = monthSel.value || 'all';
-        const months = [...new Set(allTx.map(t => (t.date || '').slice(0, 7)).filter(m => /^\d{4}-\d{2}$/.test(m)))].sort((a, b) => b.localeCompare(a));
+        const monthSet = new Set();
+        for (let i = 0; i < allTx.length; i++) {
+            const ym = (allTx[i].date || '').slice(0, 7);
+            if (/^\d{4}-\d{2}$/.test(ym)) monthSet.add(ym);
+        }
+        const months = Array.from(monthSet).sort((a, b) => b.localeCompare(a));
         monthSel.innerHTML = '<option value="all">Todos los meses</option>' + months.map(ym => {
             const lbl = new Date(ym + '-15T12:00:00').toLocaleDateString('es-ES', { month: 'short', year: 'numeric' });
             return `<option value="${ym}">${lbl.charAt(0).toUpperCase() + lbl.slice(1)}</option>`;
         }).join('');
-        monthSel.value = months.includes(curMonth) ? curMonth : 'all';
+        monthSel.value = monthSet.has(curMonth) ? curMonth : 'all';
     }
 
     const q = (document.getElementById('tx-search')?.value || '').trim().toLowerCase();
     const typeF = document.getElementById('tx-type-filter')?.value || 'all';
     const monthF = document.getElementById('tx-month-filter')?.value || 'all';
 
-    const filtered = allTx.filter(t => {
-        if (monthF !== 'all' && (t.date || '').slice(0, 7) !== monthF) return false;
-        const validAmt = typeof window.getValidCashAmount === 'function' ? window.getValidCashAmount(t) : 0;
-        if (typeF === 'income' && !(t.type === 'income' && validAmt > 0)) return false;
-        if (typeF === 'expense' && t.type !== 'expense') return false;
-        if (typeF === 'pending' && t.isPaid !== false) return false;
-        if (q) {
-            const p = t.playerId ? (window.players || []).find(x => x?.id === t.playerId) : null;
-            const m = t.matchId ? (window.matches || []).find(x => x?.id === t.matchId) : null;
-            const haystack = `${t.category || ''} ${t.description || ''} ${p?.name || ''} ${p?.alias || ''} ${m?.opponent || ''}`.toLowerCase();
-            if (!haystack.includes(q)) return false;
-        }
-        return true;
-    });
-
-    transList.innerHTML = '';
+    const filtered = [];
     let fInc = 0, fExp = 0;
+
+    for (let i = 0; i < allTx.length; i++) {
+        const t = allTx[i];
+        if (monthF !== 'all' && (t.date || '').slice(0, 7) !== monthF) continue;
+        const validAmt = window.getValidCashAmount(t);
+        if (typeF === 'income' && !(t.type === 'income' && validAmt > 0)) continue;
+        if (typeF === 'expense' && t.type !== 'expense') continue;
+        if (typeF === 'pending' && t.isPaid !== false) continue;
+
+        const p = t.playerId ? cache.playerMap.get(t.playerId) : null;
+        const m = t.matchId ? cache.matchMap.get(t.matchId) : null;
+
+        if (q) {
+            const haystack = `${t.category || ''} ${t.description || ''} ${p?.name || ''} ${p?.alias || ''} ${m?.opponent || ''}`.toLowerCase();
+            if (!haystack.includes(q)) continue;
+        }
+
+        if (t.type === 'income') fInc += validAmt;
+        else if (t.type === 'expense') fExp += validAmt;
+        filtered.push({ t, p, m, validAmt });
+    }
 
     if (filtered.length === 0) {
         transList.innerHTML = '<tr><td colspan="3" class="px-6 py-8 text-center text-sm text-slate-500 font-medium">No se encontraron movimientos con estos filtros</td></tr>';
     } else {
-        filtered.forEach(t => {
+        const visible = filtered.slice(0, window.txDisplayLimit);
+        const delCls = window.isAdmin ? '' : 'force-hidden';
+        const rows = [];
+
+        for (let i = 0; i < visible.length; i++) {
+            const { t, p, m, validAmt } = visible[i];
             const dateVal = t?.date && typeof t.date === 'string' && t.date.includes('-') ? t.date + 'T12:00:00' : new Date().toISOString();
             const dStr = new Date(dateVal).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' });
             let extra = '';
-            if (t?.matchId) { const m = (window.matches || []).find(x => x?.id === t.matchId); if (m) extra = ` vs ${m?.opponent || 'Rival desconocido'}`; }
-            if (t?.playerId) { const p = (window.players || []).find(x => x?.id === t.playerId); if (p) extra += ` · ${p?.name || 'Jugador desconocido'}`; }
-            const validAmt = typeof window.getValidCashAmount === 'function' ? window.getValidCashAmount(t) : 0;
-
-            if (t.type === 'income') fInc += validAmt;
-            else if (t.type === 'expense') fExp += validAmt;
+            if (m) extra = ` vs ${m.opponent || 'Rival desconocido'}`;
+            if (p) extra += ` · ${p.name || 'Jugador desconocido'}`;
 
             let displayAmt = '', iconBadge = '';
             if (t?.type === 'expense') {
@@ -3031,18 +3086,25 @@ window.renderTransactionsHistory = function() {
                 iconBadge = `<span class="w-9 h-9 rounded-lg flex items-center justify-center text-sm bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400"><i class="fas fa-arrow-down"></i></span>`;
             }
 
-            let receiptBtn = '';
-            if (t?.type === 'income' && t?.playerId && validAmt > 0) {
-                receiptBtn = `<button onclick="window.downloadReceiptFromTx('${t.id}')" class="text-brand-500 hover:text-brand-600 w-8 h-8 rounded-lg hover:bg-brand-50 dark:hover:bg-brand-900/20 transition mr-1" title="Descargar Recibo"><i class="fas fa-file-invoice-dollar"></i></button>`;
-            }
-            const delCls = window.isAdmin ? '' : 'force-hidden';
-            transList.innerHTML += `<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition"><td class="px-6 py-4"><div class="flex items-center gap-3">${iconBadge}<div><p class="font-bold text-sm text-slate-800 dark:text-slate-200">${t?.category || 'Sin categoría'}</p><p class="text-[10px] text-slate-400">${t?.description || ''}${extra}</p></div></div></td><td class="px-6 py-4 text-right whitespace-nowrap">${displayAmt}<p class="text-[10px] text-slate-400">${dStr}</p></td><td class="px-6 py-4 text-right flex items-center justify-end">${receiptBtn}<button onclick="window.editTransaction('${t?.id}')" class="admin-only ${delCls} text-slate-400 hover:text-brand-500 w-8 h-8 rounded-lg hover:bg-brand-50 dark:hover:bg-brand-900/20 transition mr-1" title="Editar"><i class="fas fa-edit"></i></button><button onclick="window.deleteTransaction('${t?.id}')" class="admin-only ${delCls} text-slate-400 hover:text-red-500 w-8 h-8 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition" title="Anular"><i class="fas fa-trash"></i></button></td></tr>`;
-        });
+            const receiptBtn = (t?.type === 'income' && t?.playerId && validAmt > 0)
+                ? `<button onclick="window.downloadReceiptFromTx('${t.id}')" class="text-brand-500 hover:text-brand-600 w-8 h-8 rounded-lg hover:bg-brand-50 dark:hover:bg-brand-900/20 transition mr-1" title="Descargar Recibo"><i class="fas fa-file-invoice-dollar"></i></button>`
+                : '';
+
+            rows.push(`<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition"><td class="px-6 py-4"><div class="flex items-center gap-3">${iconBadge}<div><p class="font-bold text-sm text-slate-800 dark:text-slate-200">${t?.category || 'Sin categoría'}</p><p class="text-[10px] text-slate-400">${t?.description || ''}${extra}</p></div></div></td><td class="px-6 py-4 text-right whitespace-nowrap">${displayAmt}<p class="text-[10px] text-slate-400">${dStr}</p></td><td class="px-6 py-4 text-right flex items-center justify-end">${receiptBtn}<button onclick="window.editTransaction('${t?.id}')" class="admin-only ${delCls} text-slate-400 hover:text-brand-500 w-8 h-8 rounded-lg hover:bg-brand-50 dark:hover:bg-brand-900/20 transition mr-1" title="Editar"><i class="fas fa-edit"></i></button><button onclick="window.deleteTransaction('${t?.id}')" class="admin-only ${delCls} text-slate-400 hover:text-red-500 w-8 h-8 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition" title="Anular"><i class="fas fa-trash"></i></button></td></tr>`);
+        }
+
+        const remaining = filtered.length - visible.length;
+        if (remaining > 0) {
+            rows.push(`<tr><td colspan="3" class="px-6 py-4 text-center"><button type="button" onclick="window.loadMoreTransactions()" class="px-5 py-2.5 rounded-xl bg-brand-50 dark:bg-brand-900/30 hover:bg-brand-100 dark:hover:bg-brand-900/50 text-brand-700 dark:text-brand-300 text-xs font-black transition">Cargar más movimientos (quedan ${remaining})</button></td></tr>`);
+        }
+
+        transList.innerHTML = rows.join('');
     }
 
     const sumEl = document.getElementById('tx-filter-summary');
     if (sumEl) {
-        sumEl.innerHTML = `<span>Mostrando ${filtered.length} de ${allTx.length} mov.</span><div class="flex items-center gap-3"><span class="text-green-600 dark:text-green-400">+$${fInc.toFixed(2)}</span><span class="text-red-500">-$${fExp.toFixed(2)}</span><span class="text-slate-800 dark:text-white">Neto: $${(fInc - fExp).toFixed(2)}</span></div>`;
+        const shown = Math.min(filtered.length, window.txDisplayLimit);
+        sumEl.innerHTML = `<span>Mostrando ${shown} de ${filtered.length} mov.</span><div class="flex items-center gap-3"><span class="text-green-600 dark:text-green-400">+$${fInc.toFixed(2)}</span><span class="text-red-500">-$${fExp.toFixed(2)}</span><span class="text-slate-800 dark:text-white">Neto: $${(fInc - fExp).toFixed(2)}</span></div>`;
     }
 };
 window.openPaySpecific = function(playerId) {
@@ -3350,41 +3412,87 @@ window.markDuesPaid = async function(txId, playerId) {
         window.showToast('Error', true);
     }
 };
-window.cashflowCharts = [];
+window.cashflowChartsMap = {};
 window.renderCashflowChart = function() {
-if (typeof Chart === 'undefined') { setTimeout(window.renderCashflowChart, 300); return; }
-if (window.cashflowCharts.length > 0) { window.cashflowCharts.forEach(c => c.destroy()); }
-window.cashflowCharts = [];
-const now = new Date(); const labels = [], incomeData = [], expenseData = [];
-for (let i = 5; i >= 0; i--) {
-const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-const ym = d.toISOString().slice(0, 7);
-const monthLabel = d.toLocaleDateString('es-ES', { month: 'short' });
-labels.push(monthLabel.charAt(0).toUpperCase() + monthLabel.slice(1));
-let inc = 0, exp = 0;
-window.finances.forEach(t => {
-const tMonth = (t.date || '').slice(0, 7);
-if (tMonth === ym) { if (t.type === 'income') inc += window.getValidCashAmount(t); else if (t.type === 'expense') exp += window.getValidCashAmount(t); }
-});
-incomeData.push(inc); expenseData.push(exp);
-}
-const isDark = document.documentElement.classList.contains('dark');
-const textColor = isDark ? '#94a3b8' : '#64748b', gridColor = isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)';
-const chartConfig = { type: 'bar', data: { labels, datasets: [{ label: 'Ingresos reales', data: incomeData, backgroundColor: '#22c55e', borderRadius: 6 }, { label: 'Egresos', data: expenseData, backgroundColor: '#ef4444', borderRadius: 6 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { color: textColor, font: {size: 10, weight: 'bold'} } } }, scales: { y: { beginAtZero: true, grid: { color: gridColor }, ticks: {color: textColor} }, x: { grid: { display: false }, ticks: {color: textColor} } } } };
-['cashflow-chart-dash', 'cashflow-chart-fin'].forEach(id => { const canvas = document.getElementById(id); if (canvas) window.cashflowCharts.push(new Chart(canvas, chartConfig)); });
+    if (typeof Chart === 'undefined') { setTimeout(window.renderCashflowChart, 300); return; }
+    const targets = [
+        { id: 'cashflow-chart-dash', sec: 'dashboard' },
+        { id: 'cashflow-chart-fin',  sec: 'finances' }
+    ].filter(t => {
+        const secEl = document.getElementById(t.sec);
+        return secEl && !secEl.classList.contains('hidden') && document.getElementById(t.id);
+    });
+    if (targets.length === 0) return;
+
+    const now = new Date();
+    const labels = [], ymIndex = new Map(), incomeData = [0, 0, 0, 0, 0, 0], expenseData = [0, 0, 0, 0, 0, 0];
+    for (let i = 5; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        const ym = d.toISOString().slice(0, 7);
+        const monthLabel = d.toLocaleDateString('es-ES', { month: 'short' });
+        ymIndex.set(ym, labels.length);
+        labels.push(monthLabel.charAt(0).toUpperCase() + monthLabel.slice(1));
+    }
+
+    const allFin = window.finances || [];
+    for (let i = 0; i < allFin.length; i++) {
+        const t = allFin[i];
+        if (!t || !t.date) continue;
+        const idx = ymIndex.get(t.date.slice(0, 7));
+        if (idx === undefined) continue;
+        if (t.type === 'income') incomeData[idx] += window.getValidCashAmount(t);
+        else if (t.type === 'expense') expenseData[idx] += window.getValidCashAmount(t);
+    }
+
+    const isDark = document.documentElement.classList.contains('dark');
+    const textColor = isDark ? '#94a3b8' : '#64748b', gridColor = isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)';
+    const chartConfig = {
+        type: 'bar',
+        data: { labels, datasets: [{ label: 'Ingresos reales', data: incomeData, backgroundColor: '#22c55e', borderRadius: 6 }, { label: 'Egresos', data: expenseData, backgroundColor: '#ef4444', borderRadius: 6 }] },
+        options: { animation: { duration: 200 }, responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { color: textColor, font: { size: 10, weight: 'bold' } } } }, scales: { y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: textColor } }, x: { grid: { display: false }, ticks: { color: textColor } } } }
+    };
+
+    targets.forEach(({ id }) => {
+        if (window.cashflowChartsMap[id]) window.cashflowChartsMap[id].destroy();
+        window.cashflowChartsMap[id] = new Chart(document.getElementById(id), chartConfig);
+    });
 };
-window.donutCharts = [];
+
+window.donutChartsMap = {};
 window.renderExpensesDonutChart = function() {
-if (typeof Chart === 'undefined') { setTimeout(window.renderExpensesDonutChart, 300); return; }
-if (window.donutCharts.length > 0) { window.donutCharts.forEach(c => c.destroy()); }
-window.donutCharts = [];
-const expenseCategories = {};
-window.finances.forEach(t => { if (t.type === 'expense') { const amt = window.getValidCashAmount(t); if (amt > 0) expenseCategories[t.category] = (expenseCategories[t.category] || 0) + amt; } });
-const labels = Object.keys(expenseCategories), data = Object.values(expenseCategories);
-const bgColors = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#3b82f6', '#a855f7', '#ec4899'];
-const isDark = document.documentElement.classList.contains('dark'), textColor = isDark ? '#94a3b8' : '#64748b';
-const chartConfig = { type: 'doughnut', data: { labels: labels.length ? labels : ['Sin egresos registrados'], datasets: [{ data: data.length ? data : [1], backgroundColor: data.length ? bgColors : [isDark ? '#334155' : '#e2e8f0'], borderWidth: 0, hoverOffset: 6 }] }, options: { responsive: true, maintainAspectRatio: false, cutout: '75%', plugins: { legend: { position: 'bottom', labels: { color: textColor, font: {size: 10, weight: 'bold'}, boxWidth: 12 } } } } };
-['expenses-donut-chart-dash', 'expenses-donut-chart-fin'].forEach(id => { const canvas = document.getElementById(id); if (canvas) window.donutCharts.push(new Chart(canvas, chartConfig)); });
+    if (typeof Chart === 'undefined') { setTimeout(window.renderExpensesDonutChart, 300); return; }
+    const targets = [
+        { id: 'expenses-donut-chart-dash', sec: 'dashboard' },
+        { id: 'expenses-donut-chart-fin',  sec: 'finances' }
+    ].filter(t => {
+        const secEl = document.getElementById(t.sec);
+        return secEl && !secEl.classList.contains('hidden') && document.getElementById(t.id);
+    });
+    if (targets.length === 0) return;
+
+    const expenseCategories = {};
+    const allFin = window.finances || [];
+    for (let i = 0; i < allFin.length; i++) {
+        const t = allFin[i];
+        if (t && t.type === 'expense') {
+            const amt = window.getValidCashAmount(t);
+            if (amt > 0) expenseCategories[t.category] = (expenseCategories[t.category] || 0) + amt;
+        }
+    }
+
+    const labels = Object.keys(expenseCategories), data = Object.values(expenseCategories);
+    const bgColors = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#3b82f6', '#a855f7', '#ec4899'];
+    const isDark = document.documentElement.classList.contains('dark'), textColor = isDark ? '#94a3b8' : '#64748b';
+    const chartConfig = {
+        type: 'doughnut',
+        data: { labels: labels.length ? labels : ['Sin egresos registrados'], datasets: [{ data: data.length ? data : [1], backgroundColor: data.length ? bgColors : [isDark ? '#334155' : '#e2e8f0'], borderWidth: 0, hoverOffset: 6 }] },
+        options: { animation: { duration: 200 }, responsive: true, maintainAspectRatio: false, cutout: '75%', plugins: { legend: { position: 'bottom', labels: { color: textColor, font: { size: 10, weight: 'bold' }, boxWidth: 12 } } } }
+    };
+
+    targets.forEach(({ id }) => {
+        if (window.donutChartsMap[id]) window.donutChartsMap[id].destroy();
+        window.donutChartsMap[id] = new Chart(document.getElementById(id), chartConfig);
+    });
 };
 window.matchesStatusFilter = 'all';
 window.setMatchesStatusFilter = function(status) {
