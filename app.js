@@ -448,7 +448,6 @@ window.renderPlayers = function() {
                 </div>
             </div>`;
     }
-    }
 
     if (list.length === 0) {
         grid.innerHTML = `<div class="col-span-full text-center text-slate-500 py-10 bg-white dark:bg-darkcard rounded-2xl border border-slate-200 dark:border-slate-800">No hay registros</div>`;
