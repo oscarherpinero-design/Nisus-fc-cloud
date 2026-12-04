@@ -3622,6 +3622,8 @@ if (nx) {
     document.getElementById('next-match-type').innerHTML = `-`;
     btn.classList.add('hidden');
 }
+    if (typeof window.startNextMatchCountdown === 'function') window.startNextMatchCountdown(nx);
+if (typeof window.renderBirthdayBanner === 'function') window.renderBirthdayBanner();
 const fin = list.filter(m => ['finished', 'forfait', 'archived'].includes(m.status)).slice(0, 3);
 const rD = document.getElementById('latest-results');
 if (rD) {
@@ -4271,6 +4273,172 @@ window.switchStatsTab = function(tab) {
     if (window.currentStatsTab === 'comparador' && typeof window.renderPlayerComparator === 'function') {
         setTimeout(() => window.renderPlayerComparator(), 60);
     }
+};
+window._nextMatchTimer = null;
+
+window.startNextMatchCountdown = function(nx) {
+    if (window._nextMatchTimer) {
+        clearInterval(window._nextMatchTimer);
+        window._nextMatchTimer = null;
+    }
+
+    const dateEl = document.getElementById('next-match-date');
+    const cdEl = document.getElementById('next-match-countdown');
+    if (!dateEl || !dateEl.parentNode) return;
+
+    let box = document.getElementById('next-match-live-timer');
+    if (!nx || !nx.date || !nx.time || !nx.time.includes(':')) {
+        if (box) box.classList.add('hidden');
+        return;
+    }
+
+    if (!box) {
+        box = document.createElement('div');
+        box.id = 'next-match-live-timer';
+        box.className = 'mt-3 flex justify-center';
+        dateEl.insertAdjacentElement('afterend', box);
+    }
+    box.classList.remove('hidden');
+
+    const targetMs = new Date(`${nx.date}T${nx.time}:00`).getTime();
+    if (isNaN(targetMs)) {
+        box.classList.add('hidden');
+        return;
+    }
+
+    const renderTick = () => {
+        const diff = targetMs - Date.now();
+
+        if (diff <= 0) {
+            if (diff > -7200000) {
+                box.innerHTML = `
+                    <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-500/25 border border-emerald-300/50 text-emerald-200 text-xs font-black uppercase tracking-wider animate-pulse">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400"></span> ¡Es hora del partido!
+                    </div>`;
+                if (cdEl) cdEl.innerHTML = '<i class="fas fa-circle text-emerald-400 mr-1 animate-pulse"></i> EN JUEGO';
+            } else {
+                box.classList.add('hidden');
+            }
+            if (window._nextMatchTimer) {
+                clearInterval(window._nextMatchTimer);
+                window._nextMatchTimer = null;
+            }
+            return;
+        }
+
+        const totalSec = Math.floor(diff / 1000);
+        const days = Math.floor(totalSec / 86400);
+        const hrs = Math.floor((totalSec % 86400) / 3600);
+        const mins = Math.floor((totalSec % 3600) / 60);
+        const secs = totalSec % 60;
+        const pad = (n) => String(n).padStart(2, '0');
+
+        const units = [
+            { val: pad(days), lbl: 'DÍAS' },
+            { val: pad(hrs),  lbl: 'HRS' },
+            { val: pad(mins), lbl: 'MIN' },
+            { val: pad(secs), lbl: 'SEG' }
+        ];
+
+        box.innerHTML = `
+            <div class="inline-grid grid-cols-4 gap-1.5 sm:gap-2">
+                ${units.map(u => `
+                    <div class="min-w-[48px] sm:min-w-[54px] px-2 py-1.5 rounded-xl bg-slate-950/35 border border-white/15 backdrop-blur-sm text-center shadow-inner">
+                        <p class="font-sport text-xl sm:text-2xl font-black text-white leading-none">${u.val}</p>
+                        <p class="text-[8px] font-black tracking-widest text-sky-200/80 mt-0.5">${u.lbl}</p>
+                    </div>
+                `).join('')}
+            </div>`;
+    };
+
+    renderTick();
+    window._nextMatchTimer = setInterval(renderTick, 1000);
+};
+
+window.shareBirthdayWhatsApp = function(playerId) {
+    const p = (window.players || []).find(x => x && x.id === playerId);
+    if (!p) return;
+    const name = (p.name || 'Compañero').trim();
+    const aliasPart = p.alias ? ` ("${p.alias}")` : '';
+    const msg = `🎂🎉 *¡FELIZ CUMPLEAÑOS, ${name.toUpperCase()}!*${aliasPart}\n\nDe parte de toda la familia de *NISUS FC* ⚽💙 te deseamos un excelente día, mucha salud y muchos goles más juntos. ¡A celebrar! 🥳🙌`;
+    navigator.clipboard.writeText(msg)
+        .then(() => window.showToast('Felicitación copiada para WhatsApp'))
+        .catch(() => window.showToast('No se pudo copiar', true));
+};
+
+window.renderBirthdayBanner = function() {
+    const dash = document.getElementById('dashboard');
+    if (!dash) return;
+
+    const now = new Date();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    const todayMD = `${mm}-${dd}`;
+    const curYear = now.getFullYear();
+
+    const birthdayPeople = (window.players || []).filter(p => {
+        if (!p || p.status === 'inactive' || typeof p.birthdate !== 'string') return false;
+        const parts = p.birthdate.trim().split('-');
+        return parts.length === 3 && `${parts[1]}-${parts[2]}` === todayMD;
+    }).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+
+    let banner = document.getElementById('dash-birthday-banner');
+    if (birthdayPeople.length === 0) {
+        if (banner) banner.remove();
+        return;
+    }
+
+    if (!banner) {
+        banner = document.createElement('div');
+        banner.id = 'dash-birthday-banner';
+        banner.className = 'rounded-2xl p-4 sm:p-5 relative overflow-hidden shadow-lg border border-amber-300/40 mb-2';
+        const firstChild = dash.firstElementChild;
+        if (firstChild && (firstChild.querySelector('#dash-season-label') || firstChild.querySelector('h2'))) {
+            firstChild.insertAdjacentElement('afterend', banner);
+        } else {
+            dash.prepend(banner);
+        }
+    }
+
+    banner.style.background = 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 45%, #7c2d12 100%)';
+
+    const cardsHtml = birthdayPeople.map(p => {
+        const nm = (p.name || 'Jugador').trim();
+        const birthYear = parseInt(p.birthdate.split('-')[0], 10);
+        const turningAge = (!isNaN(birthYear) && birthYear > 1920) ? (curYear - birthYear) : null;
+        const ageTxt = turningAge ? `Cumple ${turningAge} años hoy` : '¡Está de cumpleaños hoy!';
+        const av = p.image
+            ? `<img src="${p.image}" class="w-12 h-12 rounded-2xl object-cover ring-2 ring-amber-400 shadow-md shrink-0">`
+            : `<div class="w-12 h-12 rounded-2xl bg-amber-400/20 text-amber-300 font-black text-lg flex items-center justify-center ring-2 ring-amber-400 shrink-0">${nm.charAt(0).toUpperCase()}</div>`;
+
+        return `
+            <div class="flex items-center justify-between gap-3 bg-white/10 backdrop-blur-md border border-white/15 rounded-xl p-3">
+                <div onclick="window.openPlayerProfile('${p.id}')" class="flex items-center gap-3 min-w-0 cursor-pointer flex-1">
+                    ${av}
+                    <div class="min-w-0">
+                        <p class="text-sm font-black text-white truncate">${p.number ? `#${p.number} · ` : ''}${nm}</p>
+                        <p class="text-[11px] font-bold text-amber-300">${ageTxt}</p>
+                    </div>
+                </div>
+                <button type="button" onclick="window.shareBirthdayWhatsApp('${p.id}')" class="px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-black transition flex items-center gap-1.5 shrink-0 shadow-sm" title="Copiar felicitación para WhatsApp">
+                    <i class="fab fa-whatsapp text-sm"></i><span class="hidden sm:inline">Felicitar</span>
+                </button>
+            </div>`;
+    }).join('');
+
+    banner.innerHTML = `
+        <div style="position:absolute; top:0; left:0; right:0; height:3px; background:linear-gradient(90deg, #facc15, #f472b6, #38bdf8);"></div>
+        <div class="relative z-10">
+            <div class="flex items-center gap-2 mb-3">
+                <span class="text-lg leading-none">🎂</span>
+                <p class="text-xs font-black uppercase tracking-widest text-amber-300">
+                    ${birthdayPeople.length === 1 ? '¡Hoy está de cumpleaños en NISUS FC!' : `¡Hoy hay ${birthdayPeople.length} cumpleañeros en NISUS FC!`}
+                </p>
+            </div>
+            <div class="grid grid-cols-1 ${birthdayPeople.length > 1 ? 'md:grid-cols-2' : ''} gap-2.5">
+                ${cardsHtml}
+            </div>
+        </div>`;
 };
 window.checkAutoActivations = async function() {
 if (!window.isAdmin) return; const t = new Date().toISOString().split('T')[0]; const u = [];
