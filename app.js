@@ -270,8 +270,72 @@ else if (statKey === ev.type) count++;
 return count;
 };
 window.toggleReturnDateField = function() { const s = document.getElementById('p-status').value; const c = document.getElementById('p-return-date-container'); if(s==='injured'||s==='absent'||s==='inactive') c.classList.remove('hidden'); else c.classList.add('hidden'); };
-window.newPlayer = function() { document.getElementById('player-form').reset(); document.getElementById('p-id').value = ''; document.getElementById('form-title').innerHTML = '<i class="fas fa-user-plus text-brand-500 mr-2"></i>Inscribir Miembro'; document.getElementById('p-image-preview').classList.add('hidden'); document.getElementById('p-image-placeholder').classList.remove('hidden'); document.getElementById('p-image-base64').value = ''; window._pendingPhotoBlob = null; window._removePhotoFlag = false; const overlay = document.getElementById('p-image-overlay'); if(overlay) overlay.classList.remove('flex-show'); const sel = document.getElementById('p-position'); for(let i=0;i<sel.options.length;i++) sel.options[i].selected=false; window.toggleReturnDateField(); const notesInput = document.getElementById('p-status-notes'); if(notesInput) notesInput.value = ''; window._setupPhotoDropzone(); window.showSection('playerForm'); };
-window.handleImageUpload = function(e) { const f = e.target.files[0]; if(!f) return; if(!f.type.startsWith('image/')) return window.showToast('Solo imágenes', true); window._compressPlayerImage(f); };
+window.ensureMainPositionField = function() {
+    const secSel = document.getElementById('p-position');
+    if (!secSel || document.getElementById('p-main-position')) return;
+
+    const wrap = document.createElement('div');
+    wrap.id = 'p-main-position-wrap';
+    wrap.className = 'mb-3';
+
+    const optsHtml = Array.from(secSel.options)
+        .map(o => `<option value="${o.value.replace(/"/g, '&quot;')}">${o.textContent}</option>`)
+        .join('');
+
+    wrap.innerHTML = `
+        <label for="p-main-position" class="block text-xs font-black uppercase tracking-wider text-brand-600 dark:text-brand-400 mb-1.5">
+            <i class="fas fa-star text-amber-500 mr-1"></i>Posición Principal
+        </label>
+        <select id="p-main-position" class="input-premium w-full py-2.5 text-sm font-bold">
+            <option value="">Selecciona posición principal...</option>
+            ${optsHtml}
+        </select>`;
+
+    const prevLbl = secSel.previousElementSibling;
+    if (prevLbl && prevLbl.tagName === 'LABEL') {
+        prevLbl.innerHTML = 'Posiciones Secundarias <span class="text-[10px] font-medium text-slate-400 normal-case">(Opcional · Ctrl/Cmd para varias)</span>';
+        prevLbl.parentNode.insertBefore(wrap, prevLbl);
+    } else if (secSel.parentNode) {
+        secSel.parentNode.insertBefore(wrap, secSel);
+    }
+
+    const mainSel = document.getElementById('p-main-position');
+    if (mainSel) {
+        mainSel.addEventListener('change', () => {
+            const val = mainSel.value;
+            if (!val) return;
+            Array.from(secSel.options).forEach(o => {
+                if (o.value === val) o.selected = false;
+            });
+        });
+    }
+};
+
+window.newPlayer = function() {
+    document.getElementById('player-form').reset();
+    document.getElementById('p-id').value = '';
+    document.getElementById('form-title').innerHTML = '<i class="fas fa-user-plus text-brand-500 mr-2"></i>Inscribir Miembro';
+    document.getElementById('p-image-preview').classList.add('hidden');
+    document.getElementById('p-image-placeholder').classList.remove('hidden');
+    document.getElementById('p-image-base64').value = '';
+    window._pendingPhotoBlob = null;
+    window._removePhotoFlag = false;
+    const overlay = document.getElementById('p-image-overlay');
+    if (overlay) overlay.classList.remove('flex-show');
+
+    window.ensureMainPositionField();
+    const mainSel = document.getElementById('p-main-position');
+    if (mainSel) mainSel.value = '';
+    const sel = document.getElementById('p-position');
+    if (sel) { for (let i = 0; i < sel.options.length; i++) sel.options[i].selected = false; }
+
+    window.toggleReturnDateField();
+    const notesInput = document.getElementById('p-status-notes');
+    if (notesInput) notesInput.value = '';
+    window._setupPhotoDropzone();
+    window.updateAdminUI();
+    window.showSection('playerForm');
+};window.handleImageUpload = function(e) { const f = e.target.files[0]; if(!f) return; if(!f.type.startsWith('image/')) return window.showToast('Solo imágenes', true); window._compressPlayerImage(f); };
 window._compressPlayerImage = function(file) {
 const spinner = document.getElementById('p-image-spinner'), preview = document.getElementById('p-image-preview'), placeholder = document.getElementById('p-image-placeholder'), overlay = document.getElementById('p-image-overlay');
 if(spinner) spinner.classList.add('flex-show'); const r = new FileReader();
@@ -309,7 +373,11 @@ window.savePlayer = async function(e) {
 e.preventDefault(); if(!window.isAdmin) return window.showToast('Solo Lectura', true);
 const btn = document.getElementById('btn-save-player'); btn.disabled=true; btn.textContent="Guardando...";
 const id = document.getElementById('p-id').value; const docId = id || window.generateId();
-const positions = Array.from(document.getElementById('p-position').selectedOptions).map(o=>o.value);
+const mainPos = document.getElementById('p-main-position')?.value || '';
+const secPositions = Array.from(document.getElementById('p-position').selectedOptions)
+    .map(o => o.value)
+    .filter(v => v && v !== mainPos);
+const positions = mainPos ? [mainPos, ...secPositions] : secPositions;
 const pStatus = document.getElementById('p-status').value || 'active';
 let returnD = null, statusNotes = '';
 if(pStatus === 'injured' || pStatus === 'absent' || pStatus === 'inactive') { returnD = document.getElementById('p-return-date').value || null; statusNotes = document.getElementById('p-status-notes')?.value || ''; }
@@ -319,7 +387,7 @@ if (window._removePhotoFlag) { imageUrl = ''; try { await firebase.storage().ref
 else if (window._pendingPhotoBlob) { try { const ref = firebase.storage().ref(`jugadores/${docId}.jpg`); await ref.put(window._pendingPhotoBlob); imageUrl = await ref.getDownloadURL(); } catch (error) { window.showToast('Error subiendo imagen', true); imageUrl = oldP ? (oldP.image || '') : ''; }
 } else if (!imageUrl && oldP && oldP.image && !oldP.image.startsWith('data:image')) { imageUrl = oldP.image; }
 const realDebt = typeof window.getPlayerDebts === 'function' ? window.getPlayerDebts(docId).total : 0;
-const pData = { id: docId, name: document.getElementById('p-name').value, alias: document.getElementById('p-alias').value, showAlias: document.getElementById('p-show-alias').checked, number: document.getElementById('p-number').value, positions: positions, image: imageUrl, birthdate: document.getElementById('p-birthdate').value, foot: document.getElementById('p-foot').value, status: pStatus, returnDate: returnD, statusNotes: statusNotes, availableF11: document.getElementById('p-avail-f11').checked, availableF7: document.getElementById('p-avail-f7').checked, isStaff: document.getElementById('p-is-staff').checked, debtAmount: Number(realDebt.toFixed(2)), isPaidUp: realDebt <= 0.01 };
+const pData = { id: docId, name: document.getElementById('p-name').value, alias: document.getElementById('p-alias').value, showAlias: document.getElementById('p-show-alias').checked, number: document.getElementById('p-number').value, mainPosition: mainPos, mainPosition: mainPos, positions: positions, image: imageUrl, birthdate: document.getElementById('p-birthdate').value, foot: document.getElementById('p-foot').value, status: pStatus, returnDate: returnD, statusNotes: statusNotes, availableF11: document.getElementById('p-avail-f11').checked, availableF7: document.getElementById('p-avail-f7').checked, isStaff: document.getElementById('p-is-staff').checked, debtAmount: Number(realDebt.toFixed(2)), isPaidUp: realDebt <= 0.01 };
 try { await db.collection(window.playersPath).doc(docId).set(pData); window._pendingPhotoBlob = null; window._removePhotoFlag = false; window.showToast('Guardado'); window.showSection('players'); } catch(err) { window.showToast('Error', true); } finally { btn.disabled=false; btn.textContent="Guardar Ficha"; }
 };
 window.editPlayer = function(id) {
@@ -327,7 +395,15 @@ const p = window.players.find(x => x.id === id); if(!p) return;
 document.getElementById('p-id').value = p.id; document.getElementById('p-name').value = p.name; document.getElementById('p-alias').value = p.alias||''; document.getElementById('p-show-alias').checked = p.showAlias||false; document.getElementById('p-number').value = p.number||''; document.getElementById('p-image-base64').value = p.image||''; document.getElementById('p-birthdate').value = p.birthdate||''; document.getElementById('p-foot').value = p.foot||''; document.getElementById('p-status').value = p.status||'active'; document.getElementById('p-return-date').value = p.returnDate||'';
 const notesInput = document.getElementById('p-status-notes'); if(notesInput) notesInput.value = p.statusNotes||'';
 document.getElementById('p-avail-f11').checked = p.availableF11; document.getElementById('p-avail-f7').checked = p.availableF7; document.getElementById('p-is-staff').checked = p.isStaff||false; document.getElementById('p-is-paid-up').checked = p.isPaidUp!==false;
-const sel = document.getElementById('p-position'); const pos = p.positions||(p.position?[p.position]:[]); for(let i=0;i<sel.options.length;i++) sel.options[i].selected = pos.includes(sel.options[i].value);
+window.ensureMainPositionField();
+const sel = document.getElementById('p-position');
+const mainSel = document.getElementById('p-main-position');
+const rawPos = p.positions || (p.position ? [p.position] : []);
+const pos = Array.isArray(rawPos) ? rawPos : (typeof rawPos === 'string' ? rawPos.split(',').map(s => s.trim()).filter(Boolean) : []);
+const mainPos = p.mainPosition || pos[0] || '';
+const secPos = pos.filter(x => x !== mainPos);
+if (mainSel) mainSel.value = mainPos;
+if (sel) { for (let i = 0; i < sel.options.length; i++) sel.options[i].selected = secPos.includes(sel.options[i].value); }
 if(p.image){ document.getElementById('p-image-preview').src=p.image; document.getElementById('p-image-preview').classList.remove('hidden'); document.getElementById('p-image-placeholder').classList.add('hidden'); const overlay = document.getElementById('p-image-overlay'); if(overlay) overlay.classList.add('flex-show'); } else { document.getElementById('p-image-preview').classList.add('hidden'); document.getElementById('p-image-placeholder').classList.remove('hidden'); const overlay = document.getElementById('p-image-overlay'); if(overlay) overlay.classList.remove('flex-show'); }
 window._pendingPhotoBlob = null; window._removePhotoFlag = false; window._setupPhotoDropzone();
 document.getElementById('form-title').innerHTML = '<i class="fas fa-user-edit text-brand-500 mr-2"></i>Editar Ficha'; window.toggleReturnDateField(); window.updateAdminUI(); window.showSection('playerForm');
