@@ -3779,6 +3779,7 @@ setTimeout(() => {
     if (typeof window.renderExpensesDonutChart === 'function') window.renderExpensesDonutChart();
     if (typeof window.initComparatorSelects === 'function') window.initComparatorSelects();
     if (typeof window.renderDisciplineSemaphore === 'function') window.renderDisciplineSemaphore();
+    if (typeof window.renderBestXI === 'function') window.renderBestXI();
 }, 400);
 };
 window.selectedDiscTournament = '';
@@ -3912,6 +3913,185 @@ window.renderDisciplineSemaphore = function() {
             ${selectorHtml}
         </div>
         ${bodyHtml}`;
+};
+window.exportBestXI = function() {
+    const node = document.getElementById('best-xi-export-node');
+    const btn = document.getElementById('btn-export-best-xi');
+    if (!node || typeof html2canvas === 'undefined') return window.showToast('No se pudo generar la imagen', true);
+    if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Generando...'; }
+    html2canvas(node, { backgroundColor: '#020617', scale: 2.5, useCORS: true, allowTaint: true }).then(cv => {
+        const a = document.createElement('a');
+        const modTag = window.currentFilter === 'f7' ? '7_Ideal_F7' : '11_Ideal';
+        a.download = `${modTag}_NISUS_FC.png`;
+        a.href = cv.toDataURL('image/png');
+        a.click();
+        window.showToast('XI Ideal descargado');
+    }).catch(() => {
+        window.showToast('Error al exportar XI Ideal', true);
+    }).finally(() => {
+        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-download"></i> Descargar PNG'; }
+    });
+};
+
+window.renderBestXI = function() {
+    const statsSec = document.getElementById('stats');
+    if (!statsSec) return;
+
+    let card = document.getElementById('stats-best-xi-card');
+    if (!card) {
+        card = document.createElement('div');
+        card.id = 'stats-best-xi-card';
+        card.className = 'bg-white dark:bg-darkcard rounded-2xl shadow-soft dark:shadow-soft-dark border border-slate-200 dark:border-slate-800 overflow-hidden';
+        const discCard = document.getElementById('stats-discipline-card');
+        const cmpCard = document.getElementById('cmp-player-a')?.closest('.bg-white');
+        if (discCard && discCard.parentNode === statsSec) statsSec.insertBefore(card, discCard);
+        else if (cmpCard && cmpCard.parentNode === statsSec) statsSec.insertBefore(card, cmpCard);
+        else statsSec.appendChild(card);
+    }
+
+    const isF7 = window.currentFilter === 'f7';
+    const titleLbl = isF7 ? '7 Ideal de la Temporada' : 'XI Ideal de la Temporada';
+    const formLbl = isF7 ? '3-2-1' : '4-3-3';
+    const seasonLbl = window.currentSeason === 'all' ? 'Histórico' : `T. ${window.currentSeason}`;
+    const modLbl = window.currentFilter === 'all' ? 'Global' : window.currentFilter.toUpperCase();
+
+    const slots = isF7 ? [
+        { role: 'POR', x: 50, y: 88, valid: ['Portero'] },
+        { role: 'LI',  x: 22, y: 69, valid: ['Lateral Izquierdo', 'Carrilero', 'Defensa Central'] },
+        { role: 'DFC', x: 50, y: 72, valid: ['Defensa Central', 'Mediocentro Defensivo'] },
+        { role: 'LD',  x: 78, y: 69, valid: ['Lateral Derecho', 'Carrilero', 'Defensa Central'] },
+        { role: 'MC',  x: 33, y: 46, valid: ['Mediocentro', 'Mediocentro Defensivo', 'Interior', 'Mediapunta'] },
+        { role: 'MC',  x: 67, y: 46, valid: ['Mediocentro', 'Interior', 'Mediapunta', 'Extremo Derecho', 'Extremo Izquierdo'] },
+        { role: 'DC',  x: 50, y: 21, valid: ['Delantero Centro', 'Segundo Delantero', 'Extremo Derecho', 'Extremo Izquierdo'] }
+    ] : [
+        { role: 'POR', x: 50, y: 90, valid: ['Portero'] },
+        { role: 'LI',  x: 16, y: 72, valid: ['Lateral Izquierdo', 'Carrilero', 'Defensa Central'] },
+        { role: 'DFC', x: 38, y: 75, valid: ['Defensa Central', 'Mediocentro Defensivo'] },
+        { role: 'DFC', x: 62, y: 75, valid: ['Defensa Central', 'Mediocentro Defensivo'] },
+        { role: 'LD',  x: 84, y: 72, valid: ['Lateral Derecho', 'Carrilero', 'Defensa Central'] },
+        { role: 'MC',  x: 26, y: 51, valid: ['Mediocentro', 'Interior', 'Mediocentro Defensivo', 'Mediapunta'] },
+        { role: 'MCD', x: 50, y: 56, valid: ['Mediocentro Defensivo', 'Mediocentro', 'Defensa Central'] },
+        { role: 'MC',  x: 74, y: 51, valid: ['Mediocentro', 'Interior', 'Mediapunta', 'Mediocentro Defensivo'] },
+        { role: 'EI',  x: 20, y: 24, valid: ['Extremo Izquierdo', 'Segundo Delantero', 'Delantero Centro', 'Interior'] },
+        { role: 'DC',  x: 50, y: 18, valid: ['Delantero Centro', 'Segundo Delantero', 'Mediapunta'] },
+        { role: 'ED',  x: 80, y: 24, valid: ['Extremo Derecho', 'Segundo Delantero', 'Delantero Centro', 'Interior'] }
+    ];
+
+    let pool = (window.players || []).filter(p => p && !p.isStaff && (p.status === 'active' || !p.status));
+    if (window.currentFilter === 'f11') pool = pool.filter(p => p.availableF11);
+    if (window.currentFilter === 'f7') pool = pool.filter(p => p.availableF7);
+
+    const evaluated = pool.map(p => {
+        const games = window.getPlayerStat(p, 'games');
+        const goals = window.getPlayerStat(p, 'goals');
+        const assists = window.getPlayerStat(p, 'assists');
+        const mvps = window.getPlayerStat(p, 'mvps');
+        const cleanSheets = window.getPlayerStat(p, 'cleanSheets');
+        const yellows = window.getPlayerStat(p, 'yellows');
+        const reds = window.getPlayerStat(p, 'reds');
+        const posRaw = p.positions || p.position || [];
+        const positions = Array.isArray(posRaw) ? posRaw : (typeof posRaw === 'string' ? posRaw.split(',').map(s => s.trim()) : [posRaw]);
+        const isGK = positions.includes('Portero');
+
+        let score = games * 2 + mvps * 5 - yellows * 0.5 - reds * 2;
+        if (isGK) score += cleanSheets * 6 + goals * 4 + assists * 3;
+        else score += goals * 4 + assists * 3;
+
+        return { p, games, goals, assists, mvps, cleanSheets, positions, isGK, score: Math.max(0, score) };
+    }).filter(x => x.games > 0).sort((a, b) => b.score - a.score || b.goals - a.goals || b.games - a.games);
+
+    if (evaluated.length === 0) {
+        card.innerHTML = `
+            <div class="bg-slate-50 dark:bg-slate-900 px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2">
+                <i class="fas fa-star text-amber-500"></i>
+                <h3 class="font-black text-slate-800 dark:text-white text-lg">${titleLbl}</h3>
+            </div>
+            <div class="p-6 text-center text-sm text-slate-400 italic">Registra partidos finalizados para calcular el ${isF7 ? '7' : 'XI'} Ideal automáticamente</div>`;
+        return;
+    }
+
+    const usedIds = new Set();
+    const assigned = slots.map(s => ({ ...s, item: null }));
+
+    // 1ra pasada: asignar por posición natural
+    assigned.forEach(slot => {
+        const match = evaluated.find(x => !usedIds.has(x.p.id) && x.positions.some(pos => slot.valid.includes(pos)));
+        if (match) { slot.item = match; usedIds.add(match.p.id); }
+    });
+    // 2da pasada: completar huecos con los de mayor rendimiento restante
+    assigned.forEach(slot => {
+        if (slot.item) return;
+        const fallback = evaluated.find(x => !usedIds.has(x.p.id));
+        if (fallback) { slot.item = fallback; usedIds.add(fallback.p.id); }
+    });
+
+    const maxScore = Math.max(...evaluated.map(x => x.score), 1);
+
+    const tokensHtml = assigned.filter(s => s.item).map(slot => {
+        const { p, goals, assists, mvps, cleanSheets, isGK, score } = slot.item;
+        const rating = Math.min(9.9, Math.max(6.2, 6.2 + (score / maxScore) * 3.5)).toFixed(1);
+        const nm = (p.showAlias && p.alias) ? p.alias : (p.name || '?').split(' ')[0];
+        const ini = (p.name || '?').trim().charAt(0).toUpperCase();
+        const isTop = score === maxScore && score > 0;
+        const ringCls = isTop ? 'border-amber-400 shadow-[0_0_16px_rgba(251,191,36,0.65)]' : 'border-white/90 shadow-lg';
+
+        const quickStat = isGK && cleanSheets > 0
+            ? `🧤${cleanSheets}`
+            : (goals > 0 ? `⚽${goals}` : (assists > 0 ? `👟${assists}` : (mvps > 0 ? `⭐${mvps}` : `${slot.item.games}PJ`)));
+
+        const avatarInner = p.image
+            ? `<img src="${p.image}" class="w-full h-full object-cover rounded-full">`
+            : `<span class="font-black text-sm text-sky-900">${ini}</span>`;
+
+        return `
+            <div onclick="window.openPlayerProfile('${p.id}')" style="position:absolute; left:${slot.x}%; top:${slot.y}%; transform:translate(-50%,-50%); z-index:20;" class="flex flex-col items-center cursor-pointer group">
+                <div class="relative w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-white border-2 ${ringCls} flex items-center justify-center transition-transform group-hover:scale-110">
+                    ${avatarInner}
+                    <span class="absolute -top-1.5 -right-2 px-1.5 py-0.5 rounded-md text-[9px] font-black leading-none shadow ${isTop ? 'bg-amber-400 text-slate-950' : 'bg-slate-900 text-emerald-400 border border-white/20'}">${rating}</span>
+                    ${p.number ? `<span class="absolute -bottom-1 -left-1.5 w-4 h-4 rounded-full bg-brand-600 text-white text-[8px] font-black flex items-center justify-center border border-white shadow">${p.number}</span>` : ''}
+                </div>
+                <div class="mt-1 px-2 py-0.5 rounded-md bg-slate-950/85 border border-white/15 text-center backdrop-blur-sm max-w-[82px]">
+                    <p class="text-[10px] font-black text-white leading-tight truncate">${nm}</p>
+                    <p class="text-[8px] font-bold text-sky-300 leading-none mt-0.5">${slot.role} · ${quickStat}</p>
+                </div>
+            </div>`;
+    }).join('');
+
+    card.innerHTML = `
+        <div class="bg-slate-50 dark:bg-slate-900 px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+            <div>
+                <h3 class="font-black text-slate-800 dark:text-white text-lg flex items-center gap-2"><i class="fas fa-star text-amber-500"></i> ${titleLbl}</h3>
+                <p class="text-xs text-slate-400 font-medium">Alineación automática por rendimiento real (${formLbl} · ${modLbl} · ${seasonLbl})</p>
+            </div>
+            <button type="button" id="btn-export-best-xi" onclick="window.exportBestXI()" class="px-3.5 py-2 rounded-xl bg-brand-50 dark:bg-brand-900/30 hover:bg-brand-100 dark:hover:bg-brand-900/50 text-brand-700 dark:text-brand-300 border border-brand-200/80 dark:border-brand-800/50 text-xs font-black transition flex items-center gap-2 shrink-0">
+                <i class="fas fa-download"></i> Descargar PNG
+            </button>
+        </div>
+        <div class="p-4 sm:p-6 flex justify-center bg-slate-100/60 dark:bg-slate-950/40">
+            <div id="best-xi-export-node" class="w-full max-w-[440px] rounded-3xl p-4 pb-5 relative overflow-hidden shadow-2xl border border-sky-400/25" style="background:linear-gradient(160deg, #020617 0%, #082f49 55%, #0f172a 100%);">
+                <div class="flex items-center justify-between mb-3 px-1">
+                    <div class="flex items-center gap-2">
+                        <div class="w-7 h-7 rounded-full bg-white p-0.5 flex items-center justify-center overflow-hidden shadow">
+                            <img src="escudo.png" class="w-full h-full object-cover" onerror="this.style.display='none'">
+                        </div>
+                        <div>
+                            <p class="text-[11px] font-black text-white tracking-wider uppercase leading-none">NISUS FC · ${isF7 ? '7 IDEAL' : 'XI IDEAL'}</p>
+                            <p class="text-[9px] font-bold text-sky-300/80 uppercase tracking-widest mt-0.5">${modLbl} · ${seasonLbl}</p>
+                        </div>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-lg bg-white/10 border border-white/15 text-[10px] font-black text-amber-300 tracking-wider">${formLbl}</span>
+                </div>
+
+                <div class="relative w-full rounded-2xl overflow-hidden border-2 border-white/30 shadow-inner" style="aspect-ratio: 3 / 4; background: repeating-linear-gradient(180deg, #15803d 0%, #15803d 10%, #166534 10%, #166534 20%);">
+                    <div style="position:absolute; inset:10px; border:1.5px solid rgba(255,255,255,0.45); border-radius:6px; pointer-events:none;"></div>
+                    <div style="position:absolute; left:10px; right:10px; top:50%; height:1.5px; background:rgba(255,255,255,0.45); pointer-events:none;"></div>
+                    <div style="position:absolute; left:50%; top:50%; width:72px; height:72px; transform:translate(-50%,-50%); border:1.5px solid rgba(255,255,255,0.45); border-radius:9999px; pointer-events:none;"></div>
+                    <div style="position:absolute; left:50%; top:10px; width:56%; height:15%; transform:translateX(-50%); border:1.5px solid rgba(255,255,255,0.45); border-top:none; pointer-events:none;"></div>
+                    <div style="position:absolute; left:50%; bottom:10px; width:56%; height:15%; transform:translateX(-50%); border:1.5px solid rgba(255,255,255,0.45); border-bottom:none; pointer-events:none;"></div>
+                    ${tokensHtml}
+                </div>
+            </div>
+        </div>`;
 };
 window.checkAutoActivations = async function() {
 if (!window.isAdmin) return; const t = new Date().toISOString().split('T')[0]; const u = [];
