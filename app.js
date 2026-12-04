@@ -3774,12 +3774,14 @@ return `<div class="flex items-center gap-3 p-2 rounded-xl hover:bg-slate-50 dar
 }).join('');
 }
 }
+if (typeof window.switchStatsTab === 'function') window.switchStatsTab(window.currentStatsTab || 'resumen');
 setTimeout(() => {
     if (typeof window.renderCashflowChart === 'function') window.renderCashflowChart();
     if (typeof window.renderExpensesDonutChart === 'function') window.renderExpensesDonutChart();
     if (typeof window.initComparatorSelects === 'function') window.initComparatorSelects();
     if (typeof window.renderDisciplineSemaphore === 'function') window.renderDisciplineSemaphore();
     if (typeof window.renderBestXI === 'function') window.renderBestXI();
+    if (typeof window.switchStatsTab === 'function') window.switchStatsTab(window.currentStatsTab || 'resumen');
 }, 400);
 };
 window.selectedDiscTournament = '';
@@ -4092,6 +4094,66 @@ window.renderBestXI = function() {
                 </div>
             </div>
         </div>`;
+};
+window.currentStatsTab = 'resumen';
+
+window.switchStatsTab = function(tab) {
+    window.currentStatsTab = tab || 'resumen';
+    const statsSec = document.getElementById('stats');
+    if (!statsSec) return;
+
+    const children = Array.from(statsSec.children);
+    const headerEl = children.find(el =>
+        el.id !== 'stats-subtabs-bar' &&
+        (el.querySelector('#stats-season-label') || el.tagName === 'HEADER' || (el.querySelector('h2') && !el.querySelector('table, canvas')))
+    ) || children[0];
+
+    let bar = document.getElementById('stats-subtabs-bar');
+    if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'stats-subtabs-bar';
+        bar.className = 'flex items-center gap-1.5 overflow-x-auto pb-1 mb-2';
+        if (headerEl && headerEl.parentNode === statsSec) headerEl.insertAdjacentElement('afterend', bar);
+        else statsSec.prepend(bar);
+    }
+
+    const tabs = [
+        { id: 'resumen',    lbl: 'Resumen',    icon: 'fa-chart-pie' },
+        { id: 'rankings',   lbl: 'Rankings',   icon: 'fa-trophy' },
+        { id: 'xi',         lbl: 'XI Ideal',   icon: 'fa-star' },
+        { id: 'disciplina', lbl: 'Disciplina', icon: 'fa-traffic-light' },
+        { id: 'comparador', lbl: 'Comparador', icon: 'fa-balance-scale' }
+    ];
+
+    const activeCls = 'bg-brand-600 text-white border-brand-500 shadow-sm';
+    const idleCls = 'bg-white/70 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:bg-white dark:hover:bg-slate-800';
+
+    bar.innerHTML = tabs.map(t => `
+        <button type="button" onclick="window.switchStatsTab('${t.id}')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-black whitespace-nowrap shrink-0 transition ${window.currentStatsTab === t.id ? activeCls : idleCls}">
+            <i class="fas ${t.icon} text-[11px]"></i>
+            <span>${t.lbl}</span>
+        </button>
+    `).join('');
+
+    Array.from(statsSec.children).forEach(el => {
+        if (el === headerEl || el.id === 'stats-subtabs-bar') {
+            el.classList.remove('hidden');
+            return;
+        }
+
+        let group = 'resumen';
+        if (el.id === 'stats-best-xi-card') group = 'xi';
+        else if (el.id === 'stats-discipline-card') group = 'disciplina';
+        else if (el.querySelector('#cmp-player-a, #cmp-radar-chart')) group = 'comparador';
+        else if (el.querySelector('#stats-scorers-list, #stats-assists-list, #stats-games-list')) group = 'rankings';
+
+        if (group === window.currentStatsTab) el.classList.remove('hidden');
+        else el.classList.add('hidden');
+    });
+
+    if (window.currentStatsTab === 'comparador' && typeof window.renderPlayerComparator === 'function') {
+        setTimeout(() => window.renderPlayerComparator(), 60);
+    }
 };
 window.checkAutoActivations = async function() {
 if (!window.isAdmin) return; const t = new Date().toISOString().split('T')[0]; const u = [];
