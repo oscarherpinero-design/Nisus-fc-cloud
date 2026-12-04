@@ -3952,33 +3952,63 @@ window.renderBestXI = function() {
     }
 
     const isF7 = window.currentFilter === 'f7';
+    const modKey = isF7 ? 'f7' : 'f11';
     const titleLbl = isF7 ? '7 Ideal de la Temporada' : 'XI Ideal de la Temporada';
-    const formLbl = isF7 ? '3-2-1' : '4-3-3';
     const seasonLbl = window.currentSeason === 'all' ? 'Histórico' : `T. ${window.currentSeason}`;
     const modLbl = window.currentFilter === 'all' ? 'Global' : window.currentFilter.toUpperCase();
 
-    const slots = isF7 ? [
-        { role: 'POR', x: 50, y: 88, valid: ['Portero'] },
-        { role: 'LI',  x: 22, y: 69, valid: ['Lateral Izquierdo', 'Carrilero', 'Defensa Central'] },
-        { role: 'DFC', x: 50, y: 72, valid: ['Defensa Central', 'Mediocentro Defensivo'] },
-        { role: 'LD',  x: 78, y: 69, valid: ['Lateral Derecho', 'Carrilero', 'Defensa Central'] },
-        { role: 'MC',  x: 33, y: 46, valid: ['Mediocentro', 'Mediocentro Defensivo', 'Interior', 'Mediapunta'] },
-        { role: 'MC',  x: 67, y: 46, valid: ['Mediocentro', 'Interior', 'Mediapunta', 'Extremo Derecho', 'Extremo Izquierdo'] },
-        { role: 'DC',  x: 50, y: 21, valid: ['Delantero Centro', 'Segundo Delantero', 'Extremo Derecho', 'Extremo Izquierdo'] }
-    ] : [
-        { role: 'POR', x: 50, y: 90, valid: ['Portero'] },
-        { role: 'LI',  x: 16, y: 72, valid: ['Lateral Izquierdo', 'Carrilero', 'Defensa Central'] },
-        { role: 'DFC', x: 38, y: 75, valid: ['Defensa Central', 'Mediocentro Defensivo'] },
-        { role: 'DFC', x: 62, y: 75, valid: ['Defensa Central', 'Mediocentro Defensivo'] },
-        { role: 'LD',  x: 84, y: 72, valid: ['Lateral Derecho', 'Carrilero', 'Defensa Central'] },
-        { role: 'MC',  x: 26, y: 51, valid: ['Mediocentro', 'Interior', 'Mediocentro Defensivo', 'Mediapunta'] },
-        { role: 'MCD', x: 50, y: 56, valid: ['Mediocentro Defensivo', 'Mediocentro', 'Defensa Central'] },
-        { role: 'MC',  x: 74, y: 51, valid: ['Mediocentro', 'Interior', 'Mediapunta', 'Mediocentro Defensivo'] },
-        { role: 'EI',  x: 20, y: 24, valid: ['Extremo Izquierdo', 'Segundo Delantero', 'Delantero Centro', 'Interior'] },
-        { role: 'DC',  x: 50, y: 18, valid: ['Delantero Centro', 'Segundo Delantero', 'Mediapunta'] },
-        { role: 'ED',  x: 80, y: 24, valid: ['Extremo Derecho', 'Segundo Delantero', 'Delantero Centro', 'Interior'] }
-    ];
+    // 1. Detectar la formación más usada en los partidos reales de esta modalidad y temporada
+    const validFormations = formations[modKey] || {};
+    const formCounts = {};
+    const formLastDate = {};
+    (window.matches || []).forEach(m => {
+        if (!m || !['finished', 'forfait', 'archived'].includes(m.status)) return;
+        if (m.modality !== modKey) return;
+        if (window.currentSeason !== 'all' && m.season !== window.currentSeason) return;
+        if (m.formation && validFormations[m.formation]) {
+            formCounts[m.formation] = (formCounts[m.formation] || 0) + 1;
+            const t = new Date(m.date || 0).getTime();
+            if (!formLastDate[m.formation] || t > formLastDate[m.formation]) formLastDate[m.formation] = t;
+        }
+    });
 
+    const sortedForms = Object.keys(formCounts).sort((a, b) => formCounts[b] - formCounts[a] || (formLastDate[b] || 0) - (formLastDate[a] || 0));
+    const formLbl = sortedForms[0] || (isF7 ? '3-2-1' : '4-3-3');
+    const formUses = formCounts[formLbl] || 0;
+    const formMeta = formUses > 0 ? `${formLbl} (más usada: ${formUses} PJ)` : `${formLbl} (por defecto)`;
+
+    const primaryMap = {
+        POR: ['Portero'],
+        DFC: ['Defensa Central'],
+        LD:  ['Lateral Derecho'],
+        LI:  ['Lateral Izquierdo'],
+        CAR: ['Carrilero', 'Lateral Derecho', 'Lateral Izquierdo'],
+        MCD: ['Mediocentro Defensivo'],
+        MC:  ['Mediocentro', 'Interior'],
+        MI:  ['Interior', 'Extremo Izquierdo'],
+        MD:  ['Interior', 'Extremo Derecho'],
+        MCO: ['Mediapunta'],
+        ED:  ['Extremo Derecho'],
+        EI:  ['Extremo Izquierdo'],
+        DC:  ['Delantero Centro', 'Segundo Delantero']
+    };
+
+    const rawSlots = validFormations[formLbl] || [];
+    const slots = rawSlots.map(c => {
+        let role = 'MC';
+        for (const k in posValid) {
+            if (posValid[k] === c.valid) { role = k; break; }
+        }
+        return {
+            role,
+            x: c.x,
+            y: c.y,
+            primary: primaryMap[role] || [c.valid[0]],
+            valid: c.valid || []
+        };
+    });
+
+    // 2. Evaluar rendimiento y separar posición principal vs secundarias
     let pool = (window.players || []).filter(p => p && !p.isStaff && (p.status === 'active' || !p.status));
     if (window.currentFilter === 'f11') pool = pool.filter(p => p.availableF11);
     if (window.currentFilter === 'f7') pool = pool.filter(p => p.availableF7);
@@ -3992,14 +4022,17 @@ window.renderBestXI = function() {
         const yellows = window.getPlayerStat(p, 'yellows');
         const reds = window.getPlayerStat(p, 'reds');
         const posRaw = p.positions || p.position || [];
-        const positions = Array.isArray(posRaw) ? posRaw : (typeof posRaw === 'string' ? posRaw.split(',').map(s => s.trim()) : [posRaw]);
-        const isGK = positions.includes('Portero');
+        const positions = (Array.isArray(posRaw) ? posRaw : (typeof posRaw === 'string' ? posRaw.split(',') : [posRaw]))
+            .map(s => String(s || '').trim()).filter(Boolean);
+        const mainPos = positions[0] || '';
+        const secPos = positions.slice(1);
+        const isGK = mainPos === 'Portero';
 
         let score = games * 2 + mvps * 5 - yellows * 0.5 - reds * 2;
         if (isGK) score += cleanSheets * 6 + goals * 4 + assists * 3;
         else score += goals * 4 + assists * 3;
 
-        return { p, games, goals, assists, mvps, cleanSheets, positions, isGK, score: Math.max(0, score) };
+        return { p, games, goals, assists, mvps, cleanSheets, mainPos, secPos, isGK, score: Math.max(0, score) };
     }).filter(x => x.games > 0).sort((a, b) => b.score - a.score || b.goals - a.goals || b.games - a.games);
 
     if (evaluated.length === 0) {
@@ -4015,17 +4048,25 @@ window.renderBestXI = function() {
     const usedIds = new Set();
     const assigned = slots.map(s => ({ ...s, item: null }));
 
-    // 1ra pasada: asignar por posición natural
-    assigned.forEach(slot => {
-        const match = evaluated.find(x => !usedIds.has(x.p.id) && x.positions.some(pos => slot.valid.includes(pos)));
-        if (match) { slot.item = match; usedIds.add(match.p.id); }
-    });
-    // 2da pasada: completar huecos con los de mayor rendimiento restante
-    assigned.forEach(slot => {
-        if (slot.item) return;
-        const fallback = evaluated.find(x => !usedIds.has(x.p.id));
-        if (fallback) { slot.item = fallback; usedIds.add(fallback.p.id); }
-    });
+    const fillPass = (matcher) => {
+        assigned.forEach(slot => {
+            if (slot.item) return;
+            const found = evaluated.find(x => !usedIds.has(x.p.id) && matcher(slot, x));
+            if (found) { slot.item = found; usedIds.add(found.p.id); }
+        });
+    };
+
+    // Pasada 1: Posición principal exacta
+    fillPass((slot, x) => x.mainPos && slot.primary.includes(x.mainPos));
+    // Pasada 2: Posición principal compatible en la misma línea
+    fillPass((slot, x) => x.mainPos && slot.valid.includes(x.mainPos));
+    // Pasada 3: Posición secundaria exacta
+    fillPass((slot, x) => x.secPos.some(pos => slot.primary.includes(pos)));
+    // Pasada 4: Posición secundaria compatible
+    fillPass((slot, x) => x.secPos.some(pos => slot.valid.includes(pos)));
+    // Pasada 5: Relleno (evitando poner porteros fuera del arco si hay jugadores de campo)
+    fillPass((slot, x) => slot.role === 'POR' || !x.isGK);
+    fillPass(() => true);
 
     const maxScore = Math.max(...evaluated.map(x => x.score), 1);
 
@@ -4063,7 +4104,7 @@ window.renderBestXI = function() {
         <div class="bg-slate-50 dark:bg-slate-900 px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
             <div>
                 <h3 class="font-black text-slate-800 dark:text-white text-lg flex items-center gap-2"><i class="fas fa-star text-amber-500"></i> ${titleLbl}</h3>
-                <p class="text-xs text-slate-400 font-medium">Alineación automática por rendimiento real (${formLbl} · ${modLbl} · ${seasonLbl})</p>
+                <p class="text-xs text-slate-400 font-medium">Alineación por posición principal y rendimiento · ${formMeta} · ${modLbl} · ${seasonLbl}</p>
             </div>
             <button type="button" id="btn-export-best-xi" onclick="window.exportBestXI()" class="px-3.5 py-2 rounded-xl bg-brand-50 dark:bg-brand-900/30 hover:bg-brand-100 dark:hover:bg-brand-900/50 text-brand-700 dark:text-brand-300 border border-brand-200/80 dark:border-brand-800/50 text-xs font-black transition flex items-center gap-2 shrink-0">
                 <i class="fas fa-download"></i> Descargar PNG
