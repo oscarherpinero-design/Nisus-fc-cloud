@@ -3791,25 +3791,140 @@ window.deleteInventoryItem = function(id) {
     });
 };
 
+window.inventoryCategoryFilter = 'all';
+window.setInventoryCategoryFilter = function(cat) {
+    window.inventoryCategoryFilter = cat;
+    window.renderInventory();
+};
+
 window.renderInventory = function() {
     const grid = document.getElementById('inventory-grid'); if (!grid) return; grid.innerHTML = '';
 
     const catStyles = {
-        'Balones': { icon: 'fa-futbol', bg: 'bg-slate-900/10 dark:bg-white/10 text-slate-800 dark:text-white' },
-        'Petos': { icon: 'fa-tshirt', bg: 'bg-brand-500/15 text-brand-600 dark:text-brand-400' },
-        'Conos': { icon: 'fa-exclamation-triangle', bg: 'bg-orange-500/15 text-orange-600 dark:text-orange-400' },
-        'Médico': { icon: 'fa-medkit', bg: 'bg-red-500/15 text-red-600 dark:text-red-400' },
-        'Otro': { icon: 'fa-box-open', bg: 'bg-slate-500/15 text-slate-600 dark:text-slate-300' }
+        'Balones': { icon: 'fa-futbol',               bg: 'bg-slate-900/10 dark:bg-white/10 text-slate-800 dark:text-white' },
+        'Petos':   { icon: 'fa-tshirt',               bg: 'bg-brand-500/15 text-brand-600 dark:text-brand-400' },
+        'Conos':   { icon: 'fa-exclamation-triangle', bg: 'bg-orange-500/15 text-orange-600 dark:text-orange-400' },
+        'Médico':  { icon: 'fa-medkit',               bg: 'bg-red-500/15 text-red-600 dark:text-red-400' },
+        'Otro':    { icon: 'fa-box-open',             bg: 'bg-slate-500/15 text-slate-600 dark:text-slate-300' }
     };
 
-    if (!window.inventory || window.inventory.length === 0) {
+    let toolbar = document.getElementById('inventory-toolbar');
+    if (!toolbar && grid.parentNode) {
+        toolbar = document.createElement('div');
+        toolbar.id = 'inventory-toolbar';
+        toolbar.className = 'space-y-4';
+        grid.parentNode.insertBefore(toolbar, grid);
+    }
+
+    const allItems = (window.inventory || []).filter(Boolean);
+    if (allItems.length === 0) {
+        if (toolbar) toolbar.innerHTML = '';
         grid.innerHTML = '<div class="col-span-full text-center text-slate-500 py-10 bg-white dark:bg-darkcard rounded-2xl border border-slate-200 dark:border-slate-800">No hay utilería registrada</div>';
+        return;
+    }
+
+    // Cálculo de métricas globales y contadores por categoría
+    let totalStock = 0, totalLost = 0, inCustodyCount = 0, lowStockCount = 0;
+    const catCounts = { all: allItems.length, Balones: 0, Petos: 0, Conos: 0, Médico: 0, Otro: 0, custody: 0 };
+
+    allItems.forEach(i => {
+        const tot = Math.max(0, parseInt(i.total) || 0);
+        const lst = Math.max(0, parseInt(i.lost) || 0);
+        const stk = Math.max(0, tot - lst);
+        const pct = tot > 0 ? Math.round((stk / tot) * 100) : 0;
+
+        totalStock += stk;
+        totalLost += lst;
+        if (stk === 0 || pct < 50) lowStockCount++;
+
+        const hasCustodian = Boolean(i.custodianId && (window.players || []).some(p => p && p.id === i.custodianId));
+        if (hasCustodian) {
+            inCustodyCount++;
+            catCounts.custody++;
+        }
+
+        const catKey = catCounts[i.category] !== undefined ? i.category : 'Otro';
+        catCounts[catKey]++;
+    });
+
+    if (toolbar) {
+        const cur = window.inventoryCategoryFilter || 'all';
+        const chips = [
+            { val: 'all',     lbl: 'Todos',       icon: 'fa-layer-group',          activeCls: 'bg-brand-600 text-white border-brand-500 shadow-sm' },
+            { val: 'Balones', lbl: 'Balones',     icon: 'fa-futbol',               activeCls: 'bg-slate-800 text-white border-slate-700 shadow-sm' },
+            { val: 'Petos',   lbl: 'Petos',       icon: 'fa-tshirt',               activeCls: 'bg-sky-600 text-white border-sky-500 shadow-sm' },
+            { val: 'Conos',   lbl: 'Conos',       icon: 'fa-exclamation-triangle', activeCls: 'bg-orange-500 text-white border-orange-400 shadow-sm' },
+            { val: 'Médico',  lbl: 'Médico',      icon: 'fa-medkit',               activeCls: 'bg-red-500 text-white border-red-400 shadow-sm' },
+            { val: 'Otro',    lbl: 'Otro',        icon: 'fa-box-open',             activeCls: 'bg-slate-600 text-white border-slate-500 shadow-sm' },
+            { val: 'custody', lbl: 'En Custodia', icon: 'fa-user-shield',          activeCls: 'bg-purple-600 text-white border-purple-500 shadow-sm' }
+        ];
+        const idleCls = 'bg-white/65 dark:bg-slate-800/65 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:bg-white dark:hover:bg-slate-800';
+
+        toolbar.innerHTML = `
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <div class="bg-white dark:bg-darkcard rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0"><i class="fas fa-boxes"></i></div>
+                    <div class="min-w-0">
+                        <p class="text-[9px] font-bold uppercase tracking-widest text-slate-400 truncate">Disponibles</p>
+                        <p class="font-sport text-2xl font-black text-emerald-600 dark:text-emerald-400 leading-none mt-0.5">${totalStock}</p>
+                    </div>
+                </div>
+                <div class="bg-white dark:bg-darkcard rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-red-500/15 text-red-500 flex items-center justify-center shrink-0"><i class="fas fa-heart-broken"></i></div>
+                    <div class="min-w-0">
+                        <p class="text-[9px] font-bold uppercase tracking-widest text-slate-400 truncate">Pérdidas</p>
+                        <p class="font-sport text-2xl font-black text-red-500 leading-none mt-0.5">${totalLost}</p>
+                    </div>
+                </div>
+                <div class="bg-white dark:bg-darkcard rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-purple-500/15 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0"><i class="fas fa-user-shield"></i></div>
+                    <div class="min-w-0">
+                        <p class="text-[9px] font-bold uppercase tracking-widest text-slate-400 truncate">En Custodia</p>
+                        <p class="font-sport text-2xl font-black text-purple-600 dark:text-purple-400 leading-none mt-0.5">${inCustodyCount}</p>
+                    </div>
+                </div>
+                <div class="bg-white dark:bg-darkcard rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl ${lowStockCount > 0 ? 'bg-amber-500/15 text-amber-500' : 'bg-slate-200/70 dark:bg-slate-800 text-slate-400'} flex items-center justify-center shrink-0"><i class="fas fa-exclamation-circle"></i></div>
+                    <div class="min-w-0">
+                        <p class="text-[9px] font-bold uppercase tracking-widest text-slate-400 truncate">Stock Bajo</p>
+                        <p class="font-sport text-2xl font-black ${lowStockCount > 0 ? 'text-amber-500' : 'text-slate-500 dark:text-slate-400'} leading-none mt-0.5">${lowStockCount}</p>
+                    </div>
+                </div>
+            </div>
+            <div class="flex items-center gap-1.5 overflow-x-auto pb-1">
+                ${chips.map(c => {
+                    const isAct = cur === c.val;
+                    const cnt = catCounts[c.val] || 0;
+                    const badgeCls = isAct ? 'bg-white/25 text-white' : 'bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300';
+                    return `
+                        <button type="button" onclick="window.setInventoryCategoryFilter('${c.val}')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[11px] font-black whitespace-nowrap shrink-0 transition ${isAct ? c.activeCls : idleCls}">
+                            <i class="fas ${c.icon} text-[10px]"></i>
+                            <span>${c.lbl}</span>
+                            <span class="px-1.5 rounded-full text-[9px] font-black ${badgeCls}">${cnt}</span>
+                        </button>`;
+                }).join('')}
+            </div>`;
+    }
+
+    let list = [...allItems];
+    if (window.inventoryCategoryFilter === 'custody') {
+        list = list.filter(i => i.custodianId && (window.players || []).some(p => p && p.id === i.custodianId));
+    } else if (window.inventoryCategoryFilter !== 'all') {
+        list = list.filter(i => (i.category || 'Otro') === window.inventoryCategoryFilter);
+    }
+
+    if (list.length === 0) {
+        grid.innerHTML = `
+            <div class="col-span-full text-center py-10 px-4 text-slate-500 bg-white dark:bg-darkcard rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+                <p class="text-sm font-bold">No hay artículos en esta categoría</p>
+                <button type="button" onclick="window.setInventoryCategoryFilter('all')" class="px-4 py-2 rounded-xl bg-brand-50 dark:bg-brand-900/30 text-brand-600 dark:text-brand-400 text-xs font-black hover:bg-brand-100 transition">Ver todo el inventario</button>
+            </div>`;
         return;
     }
 
     const delCls = window.isAdmin ? '' : 'force-hidden';
 
-    [...window.inventory].sort((a, b) => (a.category || '').localeCompare(b.category || '')).forEach(i => {
+    list.sort((a, b) => (a.category || '').localeCompare(b.category || '')).forEach(i => {
         const total = Math.max(0, parseInt(i.total) || 0);
         const lost = Math.max(0, parseInt(i.lost) || 0);
         const stock = Math.max(0, total - lost);
