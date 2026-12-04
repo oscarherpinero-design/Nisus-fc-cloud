@@ -1057,17 +1057,142 @@ try { await batch.commit(); window.showToast(multasAplicadas > 0 ? `Guardado (${
 };
 window.deleteMatch = function(id) { window.showConfirm('¿Borrar partido permanentemente?', async () => { try { await db.collection(window.matchesPath).doc(id).delete(); window.showToast('Eliminado'); } catch(e) { window.showToast('Error', true); } }); };
 window.toggleScoreFields = () => { const s = document.getElementById('m-status').value, c = document.getElementById('m-score-container'), l = document.getElementById('label-opponent'); if(l) l.textContent = document.getElementById('m-opponent').value || 'Rival'; if(s==='finished') { c.classList.remove('hidden'); window.updateMvpSelect(); } else c.classList.add('hidden'); };
+window.copyLastLineup = function() {
+    if (!window.isAdmin) return window.showToast('Solo edición', true);
+    const curId = document.getElementById('m-id')?.value || '';
+    const mod = document.getElementById('m-modality')?.value || 'f11';
+    const tourney = document.getElementById('m-tournament')?.value || '';
+
+    const candidates = (window.matches || [])
+        .filter(m => m && m.id !== curId && m.modality === mod && Array.isArray(m.lineup) && m.lineup.some(l => l && l.x !== null && l.y !== null))
+        .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+
+    if (candidates.length === 0) {
+        return window.showToast(`No hay partidos previos de ${mod.toUpperCase()} con alineación`, true);
+    }
+
+    const last = candidates[0];
+    let skipped = 0;
+    const cloned = [];
+    last.lineup.forEach(l => {
+        if (!l || !l.playerId) return;
+        const p = (window.players || []).find(x => x && x.id === l.playerId);
+        if (!p || (p.status && p.status !== 'active')) { skipped++; return; }
+        if (mod === 'f11' && !p.availableF11) { skipped++; return; }
+        if (mod === 'f7' && !p.availableF7) { skipped++; return; }
+        if (window.getDiscipline(p.id, tourney).suspended) { skipped++; return; }
+        cloned.push({ playerId: l.playerId, x: l.x, y: l.y });
+    });
+
+    window.currentLineup = cloned;
+    if (last.formation) {
+        const fSel = document.getElementById('m-formation');
+        if (fSel && Array.from(fSel.options).some(o => o.value === last.formation)) fSel.value = last.formation;
+    }
+    window.renderCallupList();
+    if (last.captain && cloned.some(l => l.playerId === last.captain)) {
+        const cSel = document.getElementById('m-captain');
+        if (cSel) cSel.value = last.captain;
+    }
+    window.drawTacticalBoard();
+    const extra = skipped > 0 ? ` (${skipped} omitidos por baja/sanción)` : '';
+    window.showToast(`XI copiado de vs ${last.opponent || 'Rival'}${extra}`);
+};
+
+window.clearPitchPlayers = function() {
+    if (!window.isAdmin) return window.showToast('Solo edición', true);
+    let moved = 0;
+    (window.currentLineup || []).forEach(l => {
+        if (l && (l.x !== null || l.y !== null)) { l.x = null; l.y = null; moved++; }
+    });
+    window.drawTacticalBoard();
+    window.showToast(moved > 0 ? 'Jugadores devueltos al banquillo' : 'La cancha ya estaba vacía');
+};
+
+window.selectAllCallup = function(selectAll) {
+    if (!window.isAdmin) return window.showToast('Solo edición', true);
+    if (!selectAll) {
+        window.currentLineup = [];
+        const c = document.getElementById('m-captain'); if (c) c.value = '';
+        window.renderCallupList(); window.drawTacticalBoard();
+        return window.showToast('Convocatoria vaciada');
+    }
+    const mod = document.getElementById('m-modality')?.value || 'f11';
+    const tourney = document.getElementById('m-tournament')?.value || '';
+    let added = 0;
+    (window.players || []).filter(p => p && (p.status === 'active' || !p.status)).forEach(p => {
+        if (mod === 'f11' && !p.availableF11) return;
+        if (mod === 'f7' && !p.availableF7) return;
+        if (window.getDiscipline(p.id, tourney).suspended) return;
+        if (!window.currentLineup.some(l => l.playerId === p.id)) {
+            window.currentLineup.push({ playerId: p.id, x: null, y: null });
+            added++;
+        }
+    });
+    window.renderCallupList(); window.drawTacticalBoard();
+    window.showToast(added > 0 ? `${added} convocados añadidos` : 'Todos los habilitados ya estaban convocados');
+};
+
 window.renderCallupList = function() {
-const list = document.getElementById('m-callup-list'); if(!list) return; list.innerHTML = '';
-const m = document.getElementById('m-modality').value, t = document.getElementById('m-tournament').value;
-window.players.filter(p => p && (p.status === 'active' || !p.status)).sort((a,b)=>(a.name||'').localeCompare(b.name||'')).forEach(p => {
-if(m==='f11' && !p.availableF11) return; if(m==='f7' && !p.availableF7) return;
-const isC = (window.currentLineup || []).some(l=>l.playerId===p.id), d = window.getDiscipline(p.id, t);
-const bg = d.suspended ? `<span class="bg-red-500 text-white text-[8px] px-1.5 py-0.5 rounded ml-2 font-black shadow-sm">SANC</span>` : (d.yellows > 0 ? `<span class="text-yellow-600 text-[10px] ml-1 font-black shadow-sm" title="${d.yellows} Amarillas">🟨${d.yellows}</span>` : '');
-const col = d.suspended ? 'text-red-500 line-through opacity-70' : 'text-slate-700 dark:text-slate-300';
-list.innerHTML += `<div class="flex items-center gap-3 bg-white dark:bg-slate-800 p-2 rounded-lg border border-slate-200 dark:border-slate-700 transition-colors"><input type="checkbox" id="cb-${p.id}" ${isC?'checked':''} onchange="window.handleCallupChange('${p.id}',this.checked)" class="rounded w-4 h-4 text-brand-600 border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 cursor-pointer"><label for="cb-${p.id}" class="truncate ${col} text-xs font-bold cursor-pointer flex-1">${p.isStaff?'<i class="fas fa-user-tie text-purple-500 mr-1"></i> ':''}${p.number?p.number+'-':''}${p.name} ${bg}</label></div>`;
-});
-const c = document.getElementById('count-convocados'); if(c) c.textContent = (window.currentLineup || []).length; window.updateEventPlayerSelect(); window.updateMvpSelect(); window.updateCaptainSelect();
+    const list = document.getElementById('m-callup-list'); if (!list) return;
+
+    // 1. Barra de búsqueda y Todos/Ninguno encima de Convocados (se inyecta una sola vez)
+    let callupTools = document.getElementById('callup-quick-tools');
+    if (!callupTools && list.parentNode) {
+        callupTools = document.createElement('div');
+        callupTools.id = 'callup-quick-tools';
+        callupTools.className = 'mb-2.5 space-y-2';
+        callupTools.innerHTML = `
+            <div class="relative">
+                <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[10px] pointer-events-none"></i>
+                <input type="text" id="callup-search" oninput="window.renderCallupList()" placeholder="Filtrar jugador..." class="public-filter input-premium !pl-8 py-1.5 text-xs w-full">
+            </div>
+            <div class="admin-only flex gap-1.5">
+                <button type="button" onclick="window.selectAllCallup(true)" class="flex-1 py-1.5 rounded-lg bg-brand-50 dark:bg-brand-900/30 hover:bg-brand-100 text-brand-700 dark:text-brand-300 text-[10px] font-black uppercase tracking-wider transition">Todos</button>
+                <button type="button" onclick="window.selectAllCallup(false)" class="flex-1 py-1.5 rounded-lg bg-slate-200/70 dark:bg-slate-800 hover:bg-red-50 hover:text-red-500 text-slate-600 dark:text-slate-300 text-[10px] font-black uppercase tracking-wider transition">Ninguno</button>
+            </div>`;
+        list.parentNode.insertBefore(callupTools, list);
+    }
+
+    // 2. Barra de atajos encima de la Pizarra (Solo Admin)
+    const pitch = document.getElementById('tactical-pitch');
+    if (pitch && pitch.parentNode && !document.getElementById('pitch-quick-actions')) {
+        const qa = document.createElement('div');
+        qa.id = 'pitch-quick-actions';
+        qa.className = 'admin-only w-full max-w-[320px] flex gap-2 mb-2.5';
+        qa.innerHTML = `
+            <button type="button" onclick="window.copyLastLineup()" class="flex-1 py-2 px-3 rounded-xl bg-brand-50 dark:bg-brand-900/30 hover:bg-brand-100 dark:hover:bg-brand-900/50 text-brand-700 dark:text-brand-300 border border-brand-200/80 dark:border-brand-800/50 text-[11px] font-black transition flex items-center justify-center gap-1.5 shadow-sm">
+                <i class="fas fa-copy"></i> Copiar último XI
+            </button>
+            <button type="button" onclick="window.clearPitchPlayers()" class="py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-red-50 dark:hover:bg-red-900/25 text-slate-600 dark:text-slate-300 hover:text-red-500 border border-slate-200 dark:border-slate-700 text-[11px] font-black transition flex items-center justify-center gap-1.5 shadow-sm" title="Enviar todos al banquillo">
+                <i class="fas fa-broom"></i> Limpiar
+            </button>`;
+        pitch.parentNode.insertBefore(qa, pitch);
+    }
+
+    list.innerHTML = '';
+    const m = document.getElementById('m-modality').value, t = document.getElementById('m-tournament').value;
+    const q = (document.getElementById('callup-search')?.value || '').trim().toLowerCase();
+    const disAttr = window.isAdmin ? '' : 'disabled';
+
+    (window.players || []).filter(p => p && (p.status === 'active' || !p.status)).sort((a, b) => (a.name || '').localeCompare(b.name || '')).forEach(p => {
+        if (m === 'f11' && !p.availableF11) return;
+        if (m === 'f7' && !p.availableF7) return;
+        if (q) {
+            const hay = `${p.name || ''} ${p.alias || ''} ${p.number || ''}`.toLowerCase();
+            if (!hay.includes(q)) return;
+        }
+        const isC = (window.currentLineup || []).some(l => l.playerId === p.id), d = window.getDiscipline(p.id, t);
+        const bg = d.suspended ? `<span class="bg-red-500 text-white text-[8px] px-1.5 py-0.5 rounded ml-2 font-black shadow-sm">SANC</span>` : (d.yellows > 0 ? `<span class="text-yellow-600 text-[10px] ml-1 font-black shadow-sm" title="${d.yellows} Amarillas">🟨${d.yellows}</span>` : '');
+        const col = d.suspended ? 'text-red-500 line-through opacity-70' : 'text-slate-700 dark:text-slate-300';
+        list.innerHTML += `<div class="flex items-center gap-3 bg-white dark:bg-slate-800 p-2 rounded-lg border border-slate-200 dark:border-slate-700 transition-colors"><input type="checkbox" id="cb-${p.id}" ${isC ? 'checked' : ''} ${disAttr} onchange="window.handleCallupChange('${p.id}',this.checked)" class="rounded w-4 h-4 text-brand-600 border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 cursor-pointer"><label for="cb-${p.id}" class="truncate ${col} text-xs font-bold cursor-pointer flex-1">${p.isStaff ? '<i class="fas fa-user-tie text-purple-500 mr-1"></i> ' : ''}${p.number ? p.number + '-' : ''}${p.name} ${bg}</label></div>`;
+    });
+
+    if (list.innerHTML === '') {
+        list.innerHTML = '<p class="text-[11px] text-slate-400 italic text-center py-4">Sin coincidencias</p>';
+    }
+    const c = document.getElementById('count-convocados'); if (c) c.textContent = (window.currentLineup || []).length;
+    window.updateEventPlayerSelect(); window.updateMvpSelect(); window.updateCaptainSelect();
 };
 window.handleModalityChange = () => {
 window.updateFormationOptions();
@@ -1360,14 +1485,65 @@ window.exportPitchImage = async function() {
     }
 };
 window.newAttendance = function() { document.getElementById('attendance-form').reset(); document.getElementById('a-id').value = ''; document.getElementById('a-date').value = new Date().toISOString().split('T')[0]; window.currentAttendees=[]; window.renderAttendanceChecklist(); window.updateAdminUI(); window.showSection('attendanceForm'); };
-window.renderAttendanceChecklist = function() {
-const c = document.getElementById('a-players-list'); if(!c)return; c.innerHTML='';
-window.players.filter(p => p && (p.status === 'active' || !p.status)).sort((a,b)=>(a.name||'').localeCompare(b.name||'')).forEach(p=>{
-const ch = (window.currentAttendees || []).includes(p.id)?'checked':'';
-c.innerHTML+=`<div class="flex items-center gap-3 bg-white dark:bg-slate-800 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 transition-colors"><input type="checkbox" id="att-${p.id}" ${ch} onchange="window.handleAttChange('${p.id}',this.checked)" class="rounded w-4 h-4 text-brand-600 bg-slate-50 dark:bg-slate-900 border-slate-300 dark:border-slate-600"><label for="att-${p.id}" class="text-sm font-bold flex-1 cursor-pointer text-slate-700 dark:text-slate-300">${p.isStaff?'<i class="fas fa-user-tie text-purple-500 mr-1"></i> ':''}${p.name}</label></div>`;
-});
+window.selectAllAttendance = function(selectAll) {
+    if (!window.isAdmin) return window.showToast('Solo edición', true);
+    if (!selectAll) {
+        window.currentAttendees = [];
+    } else {
+        window.currentAttendees = (window.players || [])
+            .filter(p => p && (p.status === 'active' || !p.status))
+            .map(p => p.id);
+    }
+    window.renderAttendanceChecklist();
 };
-window.handleAttChange = (id,chk) => { if(!window.isAdmin) return window.showToast('Solo edición', true); if(chk){if(!window.currentAttendees.includes(id))window.currentAttendees.push(id);}else window.currentAttendees=window.currentAttendees.filter(x=>x!==id); };
+
+window.renderAttendanceChecklist = function() {
+    const c = document.getElementById('a-players-list'); if (!c) return;
+
+    let tools = document.getElementById('att-quick-tools');
+    if (!tools && c.parentNode) {
+        tools = document.createElement('div');
+        tools.id = 'att-quick-tools';
+        tools.className = 'mb-2.5 space-y-2';
+        tools.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+                <div class="relative flex-1">
+                    <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[10px] pointer-events-none"></i>
+                    <input type="text" id="att-search" oninput="window.renderAttendanceChecklist()" placeholder="Buscar jugador..." class="public-filter input-premium !pl-8 py-1.5 text-xs w-full">
+                </div>
+                <span id="att-live-count" class="px-2.5 py-1.5 rounded-lg bg-brand-50 dark:bg-brand-900/30 text-brand-700 dark:text-brand-300 text-[11px] font-black shrink-0">0/0</span>
+            </div>
+            <div class="admin-only flex gap-2">
+                <button type="button" onclick="window.selectAllAttendance(true)" class="flex-1 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/25 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300 text-[10px] font-black uppercase tracking-wider transition">Marcar Todos</button>
+                <button type="button" onclick="window.selectAllAttendance(false)" class="flex-1 py-1.5 rounded-lg bg-slate-200/70 dark:bg-slate-800 hover:bg-red-50 hover:text-red-500 text-slate-600 dark:text-slate-300 text-[10px] font-black uppercase tracking-wider transition">Limpiar</button>
+            </div>`;
+        c.parentNode.insertBefore(tools, c);
+    }
+
+    const activeAll = (window.players || []).filter(p => p && (p.status === 'active' || !p.status)).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+    const countEl = document.getElementById('att-live-count');
+    if (countEl) countEl.textContent = `${(window.currentAttendees || []).length}/${activeAll.length}`;
+
+    const q = (document.getElementById('att-search')?.value || '').trim().toLowerCase();
+    const disAttr = window.isAdmin ? '' : 'disabled';
+    c.innerHTML = '';
+
+    activeAll.forEach(p => {
+        if (q && !`${p.name || ''} ${p.alias || ''} ${p.number || ''}`.toLowerCase().includes(q)) return;
+        const ch = (window.currentAttendees || []).includes(p.id) ? 'checked' : '';
+        c.innerHTML += `<div class="flex items-center gap-3 bg-white dark:bg-slate-800 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 transition-colors"><input type="checkbox" id="att-${p.id}" ${ch} ${disAttr} onchange="window.handleAttChange('${p.id}',this.checked)" class="rounded w-4 h-4 text-brand-600 bg-slate-50 dark:bg-slate-900 border-slate-300 dark:border-slate-600"><label for="att-${p.id}" class="text-sm font-bold flex-1 cursor-pointer text-slate-700 dark:text-slate-300">${p.isStaff ? '<i class="fas fa-user-tie text-purple-500 mr-1"></i> ' : ''}${p.name}</label></div>`;
+    });
+    if (c.innerHTML === '') c.innerHTML = '<p class="text-xs text-slate-400 italic text-center py-6">Sin coincidencias</p>';
+};
+
+window.handleAttChange = (id, chk) => {
+    if (!window.isAdmin) return window.showToast('Solo edición', true);
+    if (chk) { if (!window.currentAttendees.includes(id)) window.currentAttendees.push(id); }
+    else window.currentAttendees = window.currentAttendees.filter(x => x !== id);
+    const activeCount = (window.players || []).filter(p => p && (p.status === 'active' || !p.status)).length;
+    const countEl = document.getElementById('att-live-count');
+    if (countEl) countEl.textContent = `${window.currentAttendees.length}/${activeCount}`;
+};
 window.saveAttendance = async function(e) { e.preventDefault(); if(!window.isAdmin) return window.showToast('Solo edición', true); const docId = document.getElementById('a-id').value||window.generateId(); try { await db.collection(window.trainingsPath).doc(docId).set({ id:docId, date:document.getElementById('a-date').value, location:document.getElementById('a-location').value, notes:document.getElementById('a-notes').value, attendees:window.currentAttendees }); window.showToast('Guardado'); window.showSection('attendance'); } catch(er){window.showToast('Error',true);} };
 window.editAttendance = function(id) { const t = window.trainings.find(x=>x.id===id); if(!t)return; document.getElementById('a-id').value=t.id; document.getElementById('a-date').value=t.date; document.getElementById('a-location').value=t.location||''; document.getElementById('a-notes').value=t.notes||''; window.currentAttendees=[...(t.attendees||[])]; window.renderAttendanceChecklist(); window.updateAdminUI(); window.showSection('attendanceForm'); };
 window.deleteAttendance = function(id) { window.showConfirm('¿Borrar entreno permanentemente?', async()=>{ try{ await db.collection(window.trainingsPath).doc(id).delete(); window.showToast('Eliminado'); }catch(e){window.showToast('Error',true);} }); };
