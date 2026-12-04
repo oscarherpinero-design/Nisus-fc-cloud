@@ -1210,19 +1210,146 @@ window.renderCallupList(); window.drawTacticalBoard();
 window.handleCallupChange = (id, chk) => { if(!window.isAdmin) return window.showToast('Solo edición', true); if(chk) { if(!window.currentLineup.some(l=>l.playerId===id)) window.currentLineup.push({playerId:id,x:null,y:null}); } else { window.currentLineup = window.currentLineup.filter(l=>l.playerId!==id); const c = document.getElementById('m-captain'); if(c&&c.value===id) c.value=''; } window.drawTacticalBoard(); window.updateEventPlayerSelect(); window.updateMvpSelect(); window.updateCaptainSelect(); const cn = document.getElementById('count-convocados'); if(cn) cn.textContent = window.currentLineup.length; };
 window.updateCaptainSelect = () => { const s = document.getElementById('m-captain'); if(!s)return; const cur = s.value; let h='<option value="">Ninguno</option>'; window.players.filter(p=>window.currentLineup.some(l=>l.playerId===p.id)&&!p.isStaff).forEach(p=>h+=`<option value="${p.id}">${p.name}</option>`); s.innerHTML=h; if(window.players.find(p=>p.id===cur)) s.value=cur; };
 window.updateMvpSelect = () => { const s = document.getElementById('m-mvp'); if(!s)return; const cur = s.value; let h='<option value="">Ninguno</option>'; const ids=[...new Set([...window.currentLineup.map(l=>l.playerId), ...window.currentEvents.filter(e=>e.type==='sub').map(e=>e.playerId)])]; window.players.filter(p=>ids.includes(p.id)&&!p.isStaff).forEach(p=>h+=`<option value="${p.id}">${p.name}</option>`); s.innerHTML=h; if(window.players.find(p=>p.id===cur)) s.value=cur; };
-window.updateEventPlayerSelect = function() { const i = document.getElementById('m-event-player'), o = document.getElementById('m-event-player-out'); if(!i||o===null) return; let hi='<option value="">Jugador/Entra...</option>', ho='<option value="">Sale...</option>'; window.currentLineup.forEach(l => { const p = window.players.find(x=>x.id===l.playerId); if(p){ hi+=`<option value="${p.id}">${p.isStaff?'(CT) ':''}${p.name}</option>`; if(!p.isStaff) ho+=`<option value="${p.id}">${p.name}</option>`; } }); i.innerHTML=hi; o.innerHTML=ho; };
-window.toggleSubField = () => { const t = document.getElementById('m-event-type').value, o = document.getElementById('m-event-player-out'); if(t==='sub') o.classList.remove('hidden'); else { o.classList.add('hidden'); o.value=''; } };
-window.addMatchEvent = function() {
-if(!window.isAdmin) return window.showToast('Solo edición', true);
-const m = document.getElementById('m-event-minute').value, pId = document.getElementById('m-event-player').value, type = document.getElementById('m-event-type').value, pOut = document.getElementById('m-event-player-out').value;
-if(!pId) return window.showToast('Selecciona jugador', true);
-if(window.players.find(x=>x.id===pId)?.isStaff && ['goals','assists','penalty','freekick','sub','saved'].includes(type)) return window.showToast('CT solo tarjetas', true);
-if(type==='sub' && (!pOut || pId===pOut)) return window.showToast('Cambio inválido', true);
-window.currentEvents.push({ minute:m, playerId:pId, type:type, playerOutId:pOut }); window.renderMatchEvents(); window.updateMvpSelect(); document.getElementById('m-event-minute').value = ''; window.drawTacticalBoard();
+window.updateEventPlayerSelect = function() {
+    const i = document.getElementById('m-event-player');
+    const o = document.getElementById('m-event-player-out');
+    if (!i || o === null) return;
+
+    // Inyectar selector opcional de asistencia una sola vez (Solo Admin)
+    let a = document.getElementById('m-event-assist');
+    if (!a && o.parentNode) {
+        a = document.createElement('select');
+        a.id = 'm-event-assist';
+        a.className = `admin-only ${window.isAdmin ? '' : 'force-hidden'} input-premium flex-1 py-2`;
+        o.insertAdjacentElement('afterend', a);
+    }
+
+    const prevIn = i.value, prevOut = o.value, prevAst = a ? a.value : '';
+    let hi = '<option value="">Jugador/Entra...</option>';
+    let ho = '<option value="">Sale...</option>';
+    let ha = '<option value="">Asistencia (Opcional)...</option>';
+
+    (window.currentLineup || []).forEach(l => {
+        const p = (window.players || []).find(x => x && x.id === l.playerId);
+        if (p) {
+            hi += `<option value="${p.id}">${p.isStaff ? '(CT) ' : ''}${p.name}</option>`;
+            if (!p.isStaff) {
+                ho += `<option value="${p.id}">${p.name}</option>`;
+                ha += `<option value="${p.id}">👟 ${p.name}</option>`;
+            }
+        }
+    });
+
+    i.innerHTML = hi;
+    o.innerHTML = ho;
+    if (a) a.innerHTML = ha;
+
+    if (prevIn) i.value = prevIn;
+    if (prevOut) o.value = prevOut;
+    if (a && prevAst) a.value = prevAst;
+
+    window.toggleSubField();
 };
+
+window.toggleSubField = () => {
+    const t = document.getElementById('m-event-type')?.value;
+    const o = document.getElementById('m-event-player-out');
+    const a = document.getElementById('m-event-assist');
+    const isGoalType = ['goals', 'penalty', 'freekick'].includes(t);
+
+    if (o) {
+        if (t === 'sub') o.classList.remove('hidden');
+        else { o.classList.add('hidden'); o.value = ''; }
+    }
+    if (a) {
+        if (isGoalType) a.classList.remove('hidden');
+        else { a.classList.add('hidden'); a.value = ''; }
+    }
+};
+
+window.addMatchEvent = function() {
+    if (!window.isAdmin) return window.showToast('Solo edición', true);
+    const m = document.getElementById('m-event-minute').value;
+    const pId = document.getElementById('m-event-player').value;
+    const type = document.getElementById('m-event-type').value;
+    const pOut = document.getElementById('m-event-player-out').value;
+    const pAssist = document.getElementById('m-event-assist')?.value || '';
+
+    if (!pId) return window.showToast('Selecciona jugador', true);
+    if (window.players.find(x => x.id === pId)?.isStaff && ['goals', 'assists', 'penalty', 'freekick', 'sub', 'saved'].includes(type)) {
+        return window.showToast('CT solo tarjetas', true);
+    }
+    if (type === 'sub' && (!pOut || pId === pOut)) return window.showToast('Cambio inválido', true);
+
+    const isGoalType = ['goals', 'penalty', 'freekick'].includes(type);
+    if (isGoalType && pAssist && pAssist === pId) {
+        return window.showToast('Un jugador no puede asistirse a sí mismo', true);
+    }
+
+    window.currentEvents.push({ minute: m, playerId: pId, type: type, playerOutId: pOut });
+    if (isGoalType && pAssist) {
+        window.currentEvents.push({ minute: m, playerId: pAssist, type: 'assists', playerOutId: '' });
+    }
+
+    window.renderMatchEvents();
+    window.updateMvpSelect();
+    document.getElementById('m-event-minute').value = '';
+    const assistEl = document.getElementById('m-event-assist');
+    if (assistEl) assistEl.value = '';
+    window.drawTacticalBoard();
+
+    if (isGoalType && pAssist) window.showToast('Gol y asistencia registrados');
+};
+
+window.syncScoreFromEvents = function() {
+    if (!window.isAdmin) return window.showToast('Solo edición', true);
+    const statusSel = document.getElementById('m-status');
+    if (statusSel && statusSel.value === 'forfait') {
+        return window.showToast('El partido está marcado como Forfait (3-0)', true);
+    }
+    const goalsCount = (window.currentEvents || []).filter(e => e && ['goals', 'penalty', 'freekick'].includes(e.type)).length;
+    if (statusSel && statusSel.value !== 'finished') {
+        statusSel.value = 'finished';
+        window.toggleScoreFields();
+    }
+    const usInput = document.getElementById('m-goals-us');
+    const themInput = document.getElementById('m-goals-them');
+    if (usInput) usInput.value = goalsCount;
+    if (themInput && themInput.value === '') themInput.value = 0;
+    window.showToast(`Marcador de NISUS FC actualizado a ${goalsCount}`);
+};
+
+window.renderEventsSyncBar = function() {
+    const list = document.getElementById('m-events-list');
+    if (!list || !list.parentNode) return;
+    let bar = document.getElementById('m-events-sync-bar');
+    if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'm-events-sync-bar';
+        list.parentNode.insertBefore(bar, list);
+    }
+    const goalsCount = (window.currentEvents || []).filter(e => e && ['goals', 'penalty', 'freekick'].includes(e.type)).length;
+    const hideCls = window.isAdmin ? '' : 'force-hidden';
+    if (goalsCount === 0) {
+        bar.className = 'hidden';
+        bar.innerHTML = '';
+        return;
+    }
+    bar.className = `admin-only ${hideCls} mb-4 flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-50/80 dark:bg-emerald-900/20 border border-emerald-200/80 dark:border-emerald-800/40`;
+    bar.innerHTML = `
+        <span class="text-xs font-bold text-emerald-800 dark:text-emerald-300">
+            <i class="fas fa-futbol mr-1.5 text-emerald-500"></i>${goalsCount} ${goalsCount === 1 ? 'gol registrado' : 'goles registrados'} en eventos
+        </span>
+        <button type="button" onclick="window.syncScoreFromEvents()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black uppercase tracking-wider transition shadow-sm flex items-center gap-1.5">
+            <i class="fas fa-sync-alt"></i> Sincronizar Marcador
+        </button>`;
+};
+
+window.removeMatchEvent = (idx) => { if (!window.isAdmin) return window.showToast('Solo edición', true); window.currentEvents.splice(idx, 1); window.renderMatchEvents(); window.updateMvpSelect(); window.drawTacticalBoard(); };
 window.removeMatchEvent = (idx) => { if(!window.isAdmin) return window.showToast('Solo edición', true); window.currentEvents.splice(idx,1); window.renderMatchEvents(); window.updateMvpSelect(); window.drawTacticalBoard(); };
 window.renderMatchEvents = function() {
     const list = document.getElementById('m-events-list');
+    if (typeof window.renderEventsSyncBar === 'function') window.renderEventsSyncBar();
     if (!list) return;
     list.innerHTML = '';
 
