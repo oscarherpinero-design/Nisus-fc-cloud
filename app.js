@@ -2756,16 +2756,105 @@ const isDark = document.documentElement.classList.contains('dark'), textColor = 
 const chartConfig = { type: 'doughnut', data: { labels: labels.length ? labels : ['Sin egresos registrados'], datasets: [{ data: data.length ? data : [1], backgroundColor: data.length ? bgColors : [isDark ? '#334155' : '#e2e8f0'], borderWidth: 0, hoverOffset: 6 }] }, options: { responsive: true, maintainAspectRatio: false, cutout: '75%', plugins: { legend: { position: 'bottom', labels: { color: textColor, font: {size: 10, weight: 'bold'}, boxWidth: 12 } } } } };
 ['expenses-donut-chart-dash', 'expenses-donut-chart-fin'].forEach(id => { const canvas = document.getElementById(id); if (canvas) window.donutCharts.push(new Chart(canvas, chartConfig)); });
 };
+window.matchesStatusFilter = 'all';
+window.setMatchesStatusFilter = function(status) {
+    window.matchesStatusFilter = status;
+    window.renderMatches();
+};
+window.clearMatchesFilters = function() {
+    window.matchesStatusFilter = 'all';
+    const inp = document.getElementById('matches-search');
+    if (inp) inp.value = '';
+    window.renderMatches();
+};
+
 window.renderMatches = function() {
     if (typeof window.renderMatchesTicker === 'function') window.renderMatchesTicker();
-    const grid = document.getElementById('matches-grid'); if (!grid) return; grid.innerHTML = '';
-    let list = (window.matches || []).filter(m => m && m.status !== 'archived');
-    if (window.currentFilter !== 'all') list = list.filter(m => m.modality === window.currentFilter);
-    if (window.currentSeason !== 'all') list = list.filter(m => m.season === window.currentSeason);
+    const grid = document.getElementById('matches-grid'); if (!grid) return;
+
+    // Inyectar barra de búsqueda y chips una sola vez (sin perder el foco al escribir)
+    let filterBar = document.getElementById('matches-filter-bar');
+    if (!filterBar && grid.parentNode) {
+        filterBar = document.createElement('div');
+        filterBar.id = 'matches-filter-bar';
+        filterBar.className = 'mb-5 space-y-3';
+        filterBar.innerHTML = `
+            <div class="relative">
+                <i class="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-xs pointer-events-none"></i>
+                <input type="text" id="matches-search" oninput="window.renderMatches()" placeholder="Buscar rival, torneo o jornada..." class="public-filter input-premium !pl-10 py-2.5 text-xs sm:text-sm w-full">
+            </div>
+            <div id="matches-status-chips" class="flex items-center gap-1.5 overflow-x-auto pb-1"></div>
+        `;
+        grid.parentNode.insertBefore(filterBar, grid);
+    }
+
+    let baseList = (window.matches || []).filter(m => m && m.status !== 'archived');
+    if (window.currentFilter !== 'all') baseList = baseList.filter(m => m.modality === window.currentFilter);
+    if (window.currentSeason !== 'all') baseList = baseList.filter(m => m.season === window.currentSeason);
+
+    const q = (document.getElementById('matches-search')?.value || '').trim().toLowerCase();
+    if (q) {
+        baseList = baseList.filter(m => {
+            const hay = `${m.opponent || ''} ${m.tournament || ''} ${m.matchday || ''} ${m.location || ''}`.toLowerCase();
+            return hay.includes(q);
+        });
+    }
+
+    const getOutcome = (m) => {
+        if (m.status === 'pending') return 'pending';
+        if (m.status === 'forfait') return 'win';
+        if (m.status === 'finished') {
+            const us = parseInt(m.goalsUs) || 0, th = parseInt(m.goalsThem) || 0;
+            if (us > th) return 'win';
+            if (us < th) return 'loss';
+            return 'draw';
+        }
+        return 'other';
+    };
+
+    const counts = { all: baseList.length, pending: 0, win: 0, draw: 0, loss: 0 };
+    baseList.forEach(m => {
+        const oc = getOutcome(m);
+        if (counts[oc] !== undefined) counts[oc]++;
+    });
+
+    const chipsEl = document.getElementById('matches-status-chips');
+    if (chipsEl) {
+        const cur = window.matchesStatusFilter || 'all';
+        const opts = [
+            { val: 'all',     lbl: 'Todos',     icon: 'fa-layer-group',  activeCls: 'bg-brand-600 text-white border-brand-500 shadow-sm' },
+            { val: 'pending', lbl: 'Por Jugar', icon: 'fa-clock',        activeCls: 'bg-sky-600 text-white border-sky-500 shadow-sm' },
+            { val: 'win',     lbl: 'Victorias', icon: 'fa-check-circle', activeCls: 'bg-emerald-600 text-white border-emerald-500 shadow-sm' },
+            { val: 'draw',    lbl: 'Empates',   icon: 'fa-equals',       activeCls: 'bg-amber-500 text-white border-amber-400 shadow-sm' },
+            { val: 'loss',    lbl: 'Derrotas',  icon: 'fa-times-circle', activeCls: 'bg-red-500 text-white border-red-400 shadow-sm' }
+        ];
+        const idleCls = 'bg-white/65 dark:bg-slate-800/65 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:bg-white dark:hover:bg-slate-800';
+
+        chipsEl.innerHTML = opts.map(o => {
+            const isAct = cur === o.val;
+            const badgeCls = isAct ? 'bg-white/25 text-white' : 'bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300';
+            return `
+                <button type="button" onclick="window.setMatchesStatusFilter('${o.val}')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[11px] font-black whitespace-nowrap shrink-0 transition ${isAct ? o.activeCls : idleCls}">
+                    <i class="fas ${o.icon} text-[10px]"></i>
+                    <span>${o.lbl}</span>
+                    <span class="px-1.5 rounded-full text-[9px] font-black ${badgeCls}">${counts[o.val]}</span>
+                </button>`;
+        }).join('');
+    }
+
+    let list = window.matchesStatusFilter === 'all'
+        ? baseList
+        : baseList.filter(m => getOutcome(m) === window.matchesStatusFilter);
     list.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
 
+    grid.innerHTML = '';
     if (list.length === 0) {
-        grid.innerHTML = '<div class="col-span-full text-center py-10 text-slate-500 bg-white dark:bg-darkcard rounded-2xl border border-slate-200 dark:border-slate-800">No hay partidos registrados</div>';
+        const hasFilters = Boolean(q) || window.matchesStatusFilter !== 'all';
+        grid.innerHTML = `
+            <div class="col-span-full text-center py-10 px-4 text-slate-500 bg-white dark:bg-darkcard rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+                <p class="text-sm font-bold">${hasFilters ? 'No se encontraron partidos con estos filtros' : 'No hay partidos registrados'}</p>
+                ${hasFilters ? '<button type="button" onclick="window.clearMatchesFilters()" class="px-4 py-2 rounded-xl bg-brand-50 dark:bg-brand-900/30 text-brand-600 dark:text-brand-400 text-xs font-black hover:bg-brand-100 transition">Limpiar filtros</button>' : ''}
+            </div>`;
         return;
     }
 
