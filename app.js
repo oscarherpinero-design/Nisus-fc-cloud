@@ -3510,7 +3510,140 @@ setTimeout(() => {
     if (typeof window.renderCashflowChart === 'function') window.renderCashflowChart();
     if (typeof window.renderExpensesDonutChart === 'function') window.renderExpensesDonutChart();
     if (typeof window.initComparatorSelects === 'function') window.initComparatorSelects();
+    if (typeof window.renderDisciplineSemaphore === 'function') window.renderDisciplineSemaphore();
 }, 400);
+};
+window.selectedDiscTournament = '';
+window.renderDisciplineSemaphore = function() {
+    const statsSec = document.getElementById('stats');
+    if (!statsSec) return;
+
+    let card = document.getElementById('stats-discipline-card');
+    if (!card) {
+        card = document.createElement('div');
+        card.id = 'stats-discipline-card';
+        card.className = 'bg-white dark:bg-darkcard rounded-2xl shadow-soft dark:shadow-soft-dark border border-slate-200 dark:border-slate-800 overflow-hidden';
+        const cmpCard = document.getElementById('cmp-player-a')?.closest('.bg-white');
+        if (cmpCard && cmpCard.parentNode === statsSec) statsSec.insertBefore(card, cmpCard);
+        else statsSec.appendChild(card);
+    }
+
+    let matchList = (window.matches || []).filter(m => m && ['finished', 'forfait'].includes(m.status) && typeof m.tournament === 'string' && m.tournament.trim() !== '');
+    if (window.currentFilter !== 'all') matchList = matchList.filter(m => m.modality === window.currentFilter);
+    if (window.currentSeason !== 'all') matchList = matchList.filter(m => m.season === window.currentSeason);
+
+    const tournaments = [...new Set(matchList.map(m => m.tournament.trim()))];
+
+    if (tournaments.length === 0) {
+        card.innerHTML = `
+            <div class="bg-slate-50 dark:bg-slate-900 px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2">
+                <i class="fas fa-traffic-light text-amber-500"></i>
+                <h3 class="font-black text-slate-800 dark:text-white text-lg">Semáforo Disciplinario</h3>
+            </div>
+            <div class="p-6 text-center text-sm text-slate-400 italic">No hay torneos activos con partidos finalizados</div>`;
+        return;
+    }
+
+    if (!window.selectedDiscTournament || !tournaments.includes(window.selectedDiscTournament)) {
+        window.selectedDiscTournament = tournaments[0];
+    }
+    const tourney = window.selectedDiscTournament;
+
+    let pList = (window.players || []).filter(p => p && (p.status === 'active' || !p.status));
+    if (window.currentFilter === 'f11') pList = pList.filter(p => p.availableF11);
+    if (window.currentFilter === 'f7') pList = pList.filter(p => p.availableF7);
+
+    const suspended = [], warned = [], oneYellow = [];
+    pList.forEach(p => {
+        const d = window.getDiscipline(p.id, tourney);
+        if (d.suspended) suspended.push({ p, d });
+        else if (d.yellows >= 2) warned.push({ p, d });
+        else if (d.yellows === 1) oneYellow.push({ p, d });
+    });
+
+    suspended.sort((a, b) => (a.p.name || '').localeCompare(b.p.name || ''));
+    warned.sort((a, b) => (a.p.name || '').localeCompare(b.p.name || ''));
+    oneYellow.sort((a, b) => (a.p.name || '').localeCompare(b.p.name || ''));
+
+    const selectorHtml = tournaments.length > 1
+        ? `<select onchange="window.selectedDiscTournament=this.value; window.renderDisciplineSemaphore();" class="public-filter input-premium py-2 px-3 text-xs font-bold sm:w-56 bg-white dark:bg-slate-800 cursor-pointer">
+            ${tournaments.map(t => `<option value="${t.replace(/"/g, '&quot;')}" ${t === tourney ? 'selected' : ''}>${t}</option>`).join('')}
+           </select>`
+        : `<span class="px-3 py-1 rounded-full bg-brand-50 dark:bg-brand-900/30 text-brand-700 dark:text-brand-300 border border-brand-200/70 dark:border-brand-800/50 text-[11px] font-black">${tourney}</span>`;
+
+    const buildRow = (item, isRed) => {
+        const p = item.p;
+        const nm = (p.name || 'Jugador').trim();
+        const av = p.image
+            ? `<img src="${p.image}" class="w-9 h-9 rounded-full object-cover ring-2 ${isRed ? 'ring-red-400/60' : 'ring-amber-400/60'} shrink-0">`
+            : `<div class="w-9 h-9 rounded-full ${isRed ? 'bg-red-100 text-red-600 dark:bg-red-900/40 dark:text-red-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'} font-black text-xs flex items-center justify-center shrink-0">${nm.charAt(0).toUpperCase()}</div>`;
+        const badge = isRed
+            ? `<span class="px-2.5 py-1 rounded-lg bg-red-500 text-white text-[10px] font-black uppercase tracking-wider shrink-0 shadow-sm"><i class="fas fa-ban mr-1"></i>${item.d.suspensionsLeft} PJ</span>`
+            : `<span class="px-2.5 py-1 rounded-lg bg-amber-400/20 text-amber-700 dark:text-amber-300 border border-amber-400/40 text-[10px] font-black uppercase tracking-wider shrink-0">🟨 2/3</span>`;
+        return `
+            <div onclick="window.openPlayerProfile('${p.id}')" class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50/90 dark:bg-slate-900/50 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/70 dark:border-slate-800 cursor-pointer transition">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    ${av}
+                    <div class="min-w-0">
+                        <p class="text-xs font-black text-slate-800 dark:text-white truncate">${p.number ? `#${p.number} · ` : ''}${nm}</p>
+                        <p class="text-[10px] font-bold ${isRed ? 'text-red-500' : 'text-amber-600 dark:text-amber-400'}">${isRed ? 'Cumple suspensión' : 'A 1 amarilla de sanción'}</p>
+                    </div>
+                </div>
+                ${badge}
+            </div>`;
+    };
+
+    const isAllClean = suspended.length === 0 && warned.length === 0 && oneYellow.length === 0;
+    let bodyHtml = '';
+
+    if (isAllClean) {
+        bodyHtml = `
+            <div class="p-6 text-center">
+                <div class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50 text-xs font-black">
+                    <i class="fas fa-check-circle text-emerald-500"></i> Plantel limpio en ${tourney}: sin sancionados ni apercibidos
+                </div>
+            </div>`;
+    } else {
+        bodyHtml = `
+            <div class="p-6 space-y-5">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <div class="space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[11px] font-black uppercase tracking-widest text-red-600 dark:text-red-400 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-red-500"></span> Sancionados</span>
+                            <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-red-500/15 text-red-600 dark:text-red-400">${suspended.length}</span>
+                        </div>
+                        ${suspended.length > 0 ? suspended.map(x => buildRow(x, true)).join('') : '<p class="text-xs text-slate-400 italic py-3 px-3 rounded-xl bg-slate-50/60 dark:bg-slate-900/40 border border-dashed border-slate-200 dark:border-slate-800">Sin jugadores sancionados</p>'}
+                    </div>
+                    <div class="space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[11px] font-black uppercase tracking-widest text-amber-600 dark:text-amber-400 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span> Apercibidos (Al límite)</span>
+                            <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">${warned.length}</span>
+                        </div>
+                        ${warned.length > 0 ? warned.map(x => buildRow(x, false)).join('') : '<p class="text-xs text-slate-400 italic py-3 px-3 rounded-xl bg-slate-50/60 dark:bg-slate-900/40 border border-dashed border-slate-200 dark:border-slate-800">Ningún jugador al límite de tarjetas</p>'}
+                    </div>
+                </div>
+                ${oneYellow.length > 0 ? `
+                    <div class="pt-4 border-t border-slate-100 dark:border-slate-800">
+                        <p class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2.5">Con 1 amarilla acumulada (${oneYellow.length})</p>
+                        <div class="flex flex-wrap gap-2">
+                            ${oneYellow.map(({ p }) => `
+                                <button type="button" onclick="window.openPlayerProfile('${p.id}')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800/80 hover:bg-amber-50 dark:hover:bg-amber-900/20 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-bold transition">
+                                    <span>🟨</span><span>${p.number ? `#${p.number} ` : ''}${(p.name || '?').split(' ')[0]}</span><span class="text-[10px] text-slate-400 font-black">1/3</span>
+                                </button>`).join('')}
+                        </div>
+                    </div>` : ''}
+            </div>`;
+    }
+
+    card.innerHTML = `
+        <div class="bg-slate-50 dark:bg-slate-900 px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+            <div>
+                <h3 class="font-black text-slate-800 dark:text-white text-lg flex items-center gap-2"><i class="fas fa-traffic-light text-amber-500"></i> Semáforo Disciplinario</h3>
+                <p class="text-xs text-slate-400 font-medium">Control automático de sanciones y amarillas acumuladas (3 🟨 = 1 PJ)</p>
+            </div>
+            ${selectorHtml}
+        </div>
+        ${bodyHtml}`;
 };
 window.checkAutoActivations = async function() {
 if (!window.isAdmin) return; const t = new Date().toISOString().split('T')[0]; const u = [];
