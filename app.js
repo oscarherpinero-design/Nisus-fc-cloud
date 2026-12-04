@@ -1672,8 +1672,40 @@ window.exportPitchImage = async function() {
         if (wrapper && wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
     }
 };
-window.newAttendance = function() { document.getElementById('attendance-form').reset(); document.getElementById('a-id').value = ''; document.getElementById('a-date').value = new Date().toISOString().split('T')[0]; window.currentAttendees=[]; window.renderAttendanceChecklist(); window.updateAdminUI(); window.showSection('attendanceForm'); };
-window.selectAllAttendance = function(selectAll) {
+window.applyLastTrainingLocation = function() {
+    if (!window.isAdmin) return window.showToast('Solo edición', true);
+    const withLoc = [...(window.trainings || [])]
+        .filter(t => t && typeof t.location === 'string' && t.location.trim() !== '')
+        .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+    if (withLoc.length === 0) return window.showToast('No hay ubicaciones previas registradas', true);
+    const locInput = document.getElementById('a-location');
+    if (locInput) {
+        locInput.value = withLoc[0].location.trim();
+        window.showToast('Última ubicación aplicada');
+    }
+};
+
+window.newAttendance = function() {
+    document.getElementById('attendance-form').reset();
+    document.getElementById('a-id').value = '';
+    document.getElementById('a-date').value = new Date().toISOString().split('T')[0];
+    window.currentAttendees = [];
+
+    const locInput = document.getElementById('a-location');
+    if (locInput && locInput.parentNode && !document.getElementById('btn-last-att-loc')) {
+        const btn = document.createElement('button');
+        btn.id = 'btn-last-att-loc';
+        btn.type = 'button';
+        btn.onclick = window.applyLastTrainingLocation;
+        btn.className = 'admin-only mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-brand-50 dark:bg-brand-900/30 hover:bg-brand-100 text-brand-700 dark:text-brand-300 text-[10px] font-black uppercase tracking-wider transition';
+        btn.innerHTML = '<i class="fas fa-history"></i> Usar última ubicación';
+        locInput.insertAdjacentElement('afterend', btn);
+    }
+
+    window.renderAttendanceChecklist();
+    window.updateAdminUI();
+    window.showSection('attendanceForm');
+};window.selectAllAttendance = function(selectAll) {
     if (!window.isAdmin) return window.showToast('Solo edición', true);
     if (!selectAll) {
         window.currentAttendees = [];
@@ -1766,6 +1798,54 @@ window.renderTrainings = function() {
     past.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
 
     const totalPlayers = (window.players || []).filter(pl => pl && !pl.isStaff && (pl.status === 'active' || !pl.status)).length;
+    const attSec = document.getElementById('attendance');
+    if (attSec) {
+        let sumBar = document.getElementById('trainings-summary-bar');
+        if (!sumBar) {
+            sumBar = document.createElement('div');
+            sumBar.id = 'trainings-summary-bar';
+            sumBar.className = 'grid grid-cols-2 md:grid-cols-4 gap-3 mb-6';
+            if (attSec.firstElementChild) attSec.firstElementChild.insertAdjacentElement('afterend', sumBar);
+            else attSec.prepend(sumBar);
+        }
+
+        const allSessions = [...upcoming, ...past];
+        const counted = allSessions.filter(t => t.date < td || (Array.isArray(t.attendees) && t.attendees.length > 0));
+        const totalAttSum = counted.reduce((s, t) => s + (Array.isArray(t.attendees) ? t.attendees.length : 0), 0);
+        const avgPlayers = counted.length > 0 ? (totalAttSum / counted.length) : 0;
+        const avgPct = (counted.length > 0 && totalPlayers > 0) ? Math.min(100, Math.round((avgPlayers / totalPlayers) * 100)) : 0;
+        const pctCol = avgPct >= 75 ? 'text-emerald-600 dark:text-emerald-400' : (avgPct >= 50 ? 'text-amber-500' : 'text-red-500');
+
+        sumBar.innerHTML = `
+            <div class="bg-white dark:bg-darkcard rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-brand-500/15 text-brand-600 dark:text-brand-400 flex items-center justify-center shrink-0"><i class="fas fa-running"></i></div>
+                <div class="min-w-0">
+                    <p class="text-[9px] font-bold uppercase tracking-widest text-slate-400 truncate">Total Sesiones</p>
+                    <p class="font-sport text-2xl font-black text-slate-900 dark:text-white leading-none mt-0.5">${allSessions.length}</p>
+                </div>
+            </div>
+            <div class="bg-white dark:bg-darkcard rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0"><i class="far fa-calendar-check"></i></div>
+                <div class="min-w-0">
+                    <p class="text-[9px] font-bold uppercase tracking-widest text-slate-400 truncate">Programadas</p>
+                    <p class="font-sport text-2xl font-black text-sky-600 dark:text-sky-400 leading-none mt-0.5">${upcoming.length}</p>
+                </div>
+            </div>
+            <div class="bg-white dark:bg-darkcard rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0"><i class="fas fa-chart-pie"></i></div>
+                <div class="min-w-0">
+                    <p class="text-[9px] font-bold uppercase tracking-widest text-slate-400 truncate">Prom. Asist.</p>
+                    <p class="font-sport text-2xl font-black ${pctCol} leading-none mt-0.5">${avgPct}%</p>
+                </div>
+            </div>
+            <div class="bg-white dark:bg-darkcard rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-purple-500/15 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0"><i class="fas fa-users"></i></div>
+                <div class="min-w-0">
+                    <p class="text-[9px] font-bold uppercase tracking-widest text-slate-400 truncate">Prom. Jugadores</p>
+                    <p class="font-sport text-2xl font-black text-purple-600 dark:text-purple-400 leading-none mt-0.5">${avgPlayers.toFixed(1)}</p>
+                </div>
+            </div>`;
+    }
     const delCls = window.isAdmin ? '' : 'force-hidden';
 
     const buildCard = (t, isPast) => {
@@ -4646,12 +4726,65 @@ window.renderMatchesTicker = function() {
     const segment = `<div onclick="window.editMatch('${nx.id}')" class="inline-flex items-center gap-3 px-6 text-xs cursor-pointer hover:opacity-85 transition"><span class="font-black text-amber-300 uppercase tracking-wide">VS ${nx.opponent}</span><span class="text-white/40">|</span><span class="font-bold"><i class="far fa-calendar-alt mr-1 text-brand-300"></i>${dStr}</span><span class="text-white/40">|</span><span class="font-bold"><i class="fas fa-trophy mr-1 text-amber-300"></i>${nx.tournament || 'Amistoso'} (${mod})</span><span class="text-white/40">|</span><span class="font-medium text-brand-100"><i class="fas fa-tshirt mr-1"></i>${kit}</span><span class="text-white/40">|</span><span class="font-medium text-brand-100"><i class="fas fa-map-marker-alt mr-1"></i>${loc}</span><span class="text-amber-400 ml-4">⚡</span></div>`;
     el.innerHTML = window.buildSmoothTicker([segment], 7);
 };
+window.setupKeyboardShortcuts = function() {
+    if (window._nisusKeyShortcutsReady) return;
+    window._nisusKeyShortcutsReady = true;
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            const pinModal = document.getElementById('pinModal');
+            if (pinModal && !pinModal.classList.contains('hidden') && document.activeElement?.id === 'admin-pin') {
+                e.preventDefault();
+                if (typeof window.verifyPin === 'function') window.verifyPin();
+            }
+            return;
+        }
+
+        if (e.key !== 'Escape') return;
+
+        const receiptModal = document.getElementById('nisusReceiptPreviewModal');
+        if (receiptModal && !receiptModal.classList.contains('hidden')) {
+            if (typeof window.closeReceiptPreview === 'function') window.closeReceiptPreview();
+            return;
+        }
+        const proofModal = document.getElementById('nisusProofViewerModal');
+        if (proofModal && !proofModal.classList.contains('hidden')) {
+            if (typeof window.closeProofViewer === 'function') window.closeProofViewer();
+            return;
+        }
+        const confirmModal = document.getElementById('confirmModal');
+        if (confirmModal && !confirmModal.classList.contains('hidden')) {
+            if (typeof window.closeConfirm === 'function') window.closeConfirm();
+            return;
+        }
+        const pinModal = document.getElementById('pinModal');
+        if (pinModal && !pinModal.classList.contains('hidden')) {
+            if (typeof window.closePinModal === 'function') window.closePinModal();
+            return;
+        }
+
+        const genericModals = ['modalPaySpecific', 'modalMatchResult', 'modal-player-finances', 'modal-archive-comp', 'modalSeasonClose', 'modal-report-payment'];
+        for (const mId of genericModals) {
+            const el = document.getElementById(mId);
+            if (el && !el.classList.contains('hidden')) {
+                el.classList.add('hidden');
+                return;
+            }
+        }
+
+        const sideMenu = document.getElementById('side-menu');
+        if (sideMenu && !sideMenu.classList.contains('-translate-x-full')) {
+            if (typeof window.toggleMenu === 'function') window.toggleMenu();
+        }
+    });
+};
 window.initApp = async function() {
 if(window.appInitialized) return; window.appInitialized = true;
 if (typeof loadInitialData === 'function') await loadInitialData();
 if (typeof setupRealtimeListeners === 'function') setupRealtimeListeners();
 if (typeof window.setupPWA === 'function') window.setupPWA();
 if (typeof window.updateAdminUI === 'function') window.updateAdminUI();
+if (typeof window.setupKeyboardShortcuts === 'function') window.setupKeyboardShortcuts();
 document.addEventListener('mousemove', window.dragMove);
 document.addEventListener('mouseup', window.dragEnd);
 const p = document.getElementById('tactical-pitch');
