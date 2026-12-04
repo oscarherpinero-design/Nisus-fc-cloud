@@ -3617,7 +3617,7 @@ if (rD) {
 if (typeof window.renderBirthdaysAvailability === 'function') {
 window.renderBirthdaysAvailability();
 }
-let tG=0, tA=0, pL = (window.players || []).filter(p => p && !p.isStaff && (p.status === 'active' || !p.status));
+let tG=0, tA=0, pL = (window.players || []).filter(p => p && !p.isStaff && p.status !== 'inactive');
 if(window.currentFilter==='f11') pL = pL.filter(p=>p.availableF11);
 if(window.currentFilter==='f7') pL = pL.filter(p=>p.availableF7);
 let aG = 0; list.forEach(m => { if(m.status === 'forfait') aG += 3; });
@@ -3820,7 +3820,7 @@ window.renderDisciplineSemaphore = function() {
     }
     const tourney = window.selectedDiscTournament;
 
-    let pList = (window.players || []).filter(p => p && (p.status === 'active' || !p.status));
+    let pList = (window.players || []).filter(p => p && p.status !== 'inactive');
     if (window.currentFilter === 'f11') pList = pList.filter(p => p.availableF11);
     if (window.currentFilter === 'f7') pList = pList.filter(p => p.availableF7);
 
@@ -4009,7 +4009,7 @@ window.renderBestXI = function() {
     });
 
     // 2. Evaluar rendimiento y separar posición principal vs secundarias
-    let pool = (window.players || []).filter(p => p && !p.isStaff && (p.status === 'active' || !p.status));
+    let pool = (window.players || []).filter(p => p && !p.isStaff && p.status !== 'inactive');
     if (window.currentFilter === 'f11') pool = pool.filter(p => p.availableF11);
     if (window.currentFilter === 'f7') pool = pool.filter(p => p.availableF7);
 
@@ -5669,7 +5669,7 @@ window.initComparatorSelects = function() {
     const selB = document.getElementById('cmp-player-b');
     if (!selA || !selB) return;
 
-    let list = (window.players || []).filter(p => p && !p.isStaff && (p.status === 'active' || !p.status));
+    let list = (window.players || []).filter(p => p && !p.isStaff && p.status !== 'inactive');
     if (window.currentFilter === 'f11') list = list.filter(p => p.availableF11);
     if (window.currentFilter === 'f7') list = list.filter(p => p.availableF7);
     list.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
