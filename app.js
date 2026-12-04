@@ -340,6 +340,16 @@ window.setPlayersViewMode = function(mode) {
     window.renderPlayers();
 };
 
+window.playersSortBy = localStorage.getItem('nisus_players_sort') || 'number';
+window.setPlayersSortBy = function(sortKey) {
+    if (sortKey === 'debt' && !window.isAdmin) {
+        return window.showToast('Solo el administrador puede ordenar por deuda', true);
+    }
+    window.playersSortBy = sortKey;
+    localStorage.setItem('nisus_players_sort', sortKey);
+    window.renderPlayers();
+};
+
 window.renderPlayers = function() {
     const grid = document.getElementById('players-grid'); if (!grid) return; grid.innerHTML = '';
     let list = (window.players || []).filter(p => p.status !== 'inactive' || document.getElementById('player-position-filter')?.value === 'inactive');
@@ -354,38 +364,90 @@ window.renderPlayers = function() {
         else if (posF === 'inactive') list = (window.players || []).filter(p => p?.status === 'inactive');
         else list = list.filter(p => { const posRaw = p?.positions || p?.position || []; const pos = Array.isArray(posRaw) ? posRaw : (typeof posRaw === 'string' ? posRaw.split(',') : [posRaw]); return pos.includes(posF); });
     }
+
+    let sortBy = window.playersSortBy || 'number';
+    if (sortBy === 'debt' && !window.isAdmin) sortBy = 'number';
+
     list.sort((a, b) => {
         if (a?.isStaff && !b?.isStaff) return 1;
         if (!a?.isStaff && b?.isStaff) return -1;
+
+        if (sortBy === 'name') {
+            return (a?.name || '').localeCompare(b?.name || '');
+        }
+        if (sortBy === 'goals') {
+            const diff = window.getPlayerStat(b, 'goals') - window.getPlayerStat(a, 'goals');
+            if (diff !== 0) return diff;
+            const diffA = window.getPlayerStat(b, 'assists') - window.getPlayerStat(a, 'assists');
+            if (diffA !== 0) return diffA;
+            return (a?.name || '').localeCompare(b?.name || '');
+        }
+        if (sortBy === 'assists') {
+            const diff = window.getPlayerStat(b, 'assists') - window.getPlayerStat(a, 'assists');
+            if (diff !== 0) return diff;
+            const diffG = window.getPlayerStat(b, 'goals') - window.getPlayerStat(a, 'goals');
+            if (diffG !== 0) return diffG;
+            return (a?.name || '').localeCompare(b?.name || '');
+        }
+        if (sortBy === 'games') {
+            const diff = window.getPlayerStat(b, 'games') - window.getPlayerStat(a, 'games');
+            if (diff !== 0) return diff;
+            return (a?.name || '').localeCompare(b?.name || '');
+        }
+        if (sortBy === 'debt') {
+            const dA = typeof window.getPlayerDebts === 'function' ? window.getPlayerDebts(a.id).total : 0;
+            const dB = typeof window.getPlayerDebts === 'function' ? window.getPlayerDebts(b.id).total : 0;
+            if (Math.abs(dB - dA) > 0.01) return dB - dA;
+            return (a?.name || '').localeCompare(b?.name || '');
+        }
+
         const nA = parseInt(a?.number) || 9999; const nB = parseInt(b?.number) || 9999;
         if (nA !== nB) return nA - nB;
         return (a?.name || '').localeCompare(b?.name || '');
     });
 
-    // Barra superior de cambio de vista (Grilla / Por Líneas)
+    // Barra superior de conteo, ordenamiento y cambio de vista (Grilla / Por Líneas)
     let toggleBar = document.getElementById('players-view-toggle');
     if (!toggleBar && grid.parentNode) {
         toggleBar = document.createElement('div');
         toggleBar.id = 'players-view-toggle';
-        toggleBar.className = 'flex items-center justify-between gap-3 mb-4';
+        toggleBar.className = 'flex flex-wrap items-center justify-between gap-3 mb-4';
         grid.parentNode.insertBefore(toggleBar, grid);
     }
     if (toggleBar) {
         const isLines = window.playersViewMode === 'lines';
         const btnActive = 'bg-brand-600 text-white shadow-sm';
         const btnIdle = 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white';
+        const debtOpt = window.isAdmin
+            ? `<option value="debt" ${sortBy === 'debt' ? 'selected' : ''}>Mayor Deuda ($)</option>`
+            : '';
+
         toggleBar.innerHTML = `
             <span class="text-xs font-bold text-slate-500 dark:text-slate-400">
                 <i class="fas fa-users text-brand-500 mr-1.5"></i>${list.length} ${list.length === 1 ? 'miembro' : 'miembros'}
             </span>
-            <div class="inline-flex items-center p-1 rounded-xl bg-white/70 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-700/80 backdrop-blur-md shadow-sm">
-                <button type="button" onclick="window.setPlayersViewMode('grid')" class="px-3 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider transition flex items-center gap-1.5 ${!isLines ? btnActive : btnIdle}">
-                    <i class="fas fa-th-large"></i> Grilla
-                </button>
-                <button type="button" onclick="window.setPlayersViewMode('lines')" class="px-3 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider transition flex items-center gap-1.5 ${isLines ? btnActive : btnIdle}">
-                    <i class="fas fa-layer-group"></i> Por Líneas
-                </button>
+            <div class="flex flex-wrap items-center gap-2 ml-auto">
+                <div class="relative inline-flex items-center">
+                    <i class="fas fa-sort-amount-down absolute left-2.5 text-[10px] text-brand-500 pointer-events-none z-10"></i>
+                    <select id="players-sort-select" onchange="window.setPlayersSortBy(this.value)" class="public-filter !pl-7 !pr-7 !py-1.5 rounded-xl text-[11px] font-black text-slate-700 dark:text-slate-200 cursor-pointer shadow-sm">
+                        <option value="number" ${sortBy === 'number' ? 'selected' : ''}>Dorsal (#)</option>
+                        <option value="name" ${sortBy === 'name' ? 'selected' : ''}>Nombre (A-Z)</option>
+                        <option value="goals" ${sortBy === 'goals' ? 'selected' : ''}>Más Goles</option>
+                        <option value="assists" ${sortBy === 'assists' ? 'selected' : ''}>Más Asist.</option>
+                        <option value="games" ${sortBy === 'games' ? 'selected' : ''}>Más Partidos</option>
+                        ${debtOpt}
+                    </select>
+                </div>
+                <div class="inline-flex items-center p-1 rounded-xl bg-white/70 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-700/80 backdrop-blur-md shadow-sm">
+                    <button type="button" onclick="window.setPlayersViewMode('grid')" class="px-3 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider transition flex items-center gap-1.5 ${!isLines ? btnActive : btnIdle}">
+                        <i class="fas fa-th-large"></i> Grilla
+                    </button>
+                    <button type="button" onclick="window.setPlayersViewMode('lines')" class="px-3 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider transition flex items-center gap-1.5 ${isLines ? btnActive : btnIdle}">
+                        <i class="fas fa-layer-group"></i> Por Líneas
+                    </button>
+                </div>
             </div>`;
+    }
     }
 
     if (list.length === 0) {
