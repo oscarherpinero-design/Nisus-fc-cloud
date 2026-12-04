@@ -4303,6 +4303,16 @@ window.switchMatchesTab = function(tab) {
     }
 };
 
+window.toggleArchivedTournament = function(idx) {
+    const list = document.getElementById(`arch-list-${idx}`);
+    const chev = document.getElementById(`arch-chev-${idx}`);
+    const lbl = document.getElementById(`arch-lbl-${idx}`);
+    if (!list) return;
+    const isHidden = list.classList.toggle('hidden');
+    if (chev) chev.style.transform = isHidden ? 'rotate(0deg)' : 'rotate(180deg)';
+    if (lbl) lbl.textContent = isHidden ? 'Ver partidos' : 'Ocultar partidos';
+};
+
 window.renderArchivedMatches = function() {
     const container = document.getElementById('archived-tournaments-list');
     if (!container) return;
@@ -4319,29 +4329,85 @@ window.renderArchivedMatches = function() {
         groups[key].push(m);
     });
 
+    // Ordenar torneos del más reciente al más antiguo según su último partido
+    const sortedTourneys = Object.keys(groups).sort((a, b) => {
+        const maxA = Math.max(...groups[a].map(m => new Date(m.date || 0).getTime()));
+        const maxB = Math.max(...groups[b].map(m => new Date(m.date || 0).getTime()));
+        return maxB - maxA;
+    });
+
     container.innerHTML = '';
-    Object.keys(groups).forEach(tName => {
-        const ms = groups[tName];
+    sortedTourneys.forEach((tName, idx) => {
+        const ms = [...groups[tName]].sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
         let w = 0, d = 0, l = 0, gf = 0, ga = 0;
         ms.forEach(m => {
             const us = parseInt(m.goalsUs) || 0, them = parseInt(m.goalsThem) || 0;
             gf += us; ga += them;
             if (us > them) w++; else if (us < them) l++; else d++;
         });
-        container.innerHTML += `
-            <div class="bg-white dark:bg-darkcard rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-soft">
-                <div class="flex justify-between items-start mb-4">
-                    <div>
-                        <span class="text-[9px] font-black uppercase tracking-widest bg-slate-100 dark:bg-slate-800 text-slate-500 px-2.5 py-1 rounded-lg"><i class="fas fa-archive mr-1"></i>Archivado</span>
-                        <h3 class="text-lg font-black text-slate-900 dark:text-white mt-2">${tName}</h3>
+        const pts = w * 3 + d;
+
+        const matchesRows = ms.map(m => {
+            const us = parseInt(m.goalsUs) || 0, them = parseInt(m.goalsThem) || 0;
+            const res = us > them ? 'V' : (us < them ? 'D' : 'E');
+            const badgeCls = res === 'V'
+                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                : (res === 'D'
+                    ? 'bg-red-500/15 text-red-600 dark:text-red-400 border-red-500/30'
+                    : 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30');
+            const usCol = res === 'V' ? 'text-emerald-500' : (res === 'D' ? 'text-red-500' : 'text-amber-500');
+            const dStr = m.date && m.date.includes('-')
+                ? new Date(m.date + 'T12:00:00').toLocaleDateString('es-ES', { day: '2-digit', month: 'short' })
+                : 'S/F';
+            const isF11 = m.modality === 'f11';
+            const subMeta = [dStr, m.matchday ? `J${m.matchday}` : '', `F${isF11 ? 11 : 7}`].filter(Boolean).join(' · ');
+
+            return `
+                <div onclick="window.editMatch('${m.id}')" class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50/90 dark:bg-slate-900/60 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/70 dark:border-slate-800 cursor-pointer transition">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="w-7 h-7 rounded-lg border ${badgeCls} flex items-center justify-center font-sport text-sm font-black shrink-0">${res}</span>
+                        <div class="min-w-0">
+                            <p class="text-xs font-black text-slate-800 dark:text-white truncate">vs ${m.opponent || 'Rival'}</p>
+                            <p class="text-[10px] font-bold text-slate-400 truncate">${subMeta}</p>
+                        </div>
                     </div>
-                    <span class="text-xs font-black text-brand-600 dark:text-brand-400">${ms.length} PJ</span>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <span class="px-2 py-0.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 font-sport text-lg font-black leading-none">
+                            <span class="${usCol}">${us}</span><span class="text-slate-300 dark:text-slate-600 mx-0.5">-</span><span class="text-slate-700 dark:text-slate-200">${them}</span>
+                        </span>
+                        <button type="button" onclick="event.stopPropagation(); window.exportMatchResult('${m.id}')" class="w-7 h-7 rounded-lg bg-brand-50 dark:bg-brand-900/30 text-brand-600 dark:text-brand-400 hover:bg-brand-100 flex items-center justify-center transition" title="Ver placa de resultado">
+                            <i class="fas fa-share-alt text-[10px]"></i>
+                        </button>
+                    </div>
+                </div>`;
+        }).join('');
+
+        container.innerHTML += `
+            <div class="bg-white dark:bg-darkcard rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-soft flex flex-col self-start">
+                <div onclick="window.toggleArchivedTournament(${idx})" class="cursor-pointer select-none">
+                    <div class="flex justify-between items-start gap-2 mb-4">
+                        <div class="min-w-0">
+                            <span class="text-[9px] font-black uppercase tracking-widest bg-slate-100 dark:bg-slate-800 text-slate-500 px-2.5 py-1 rounded-lg"><i class="fas fa-archive mr-1"></i>Archivado</span>
+                            <h3 class="text-lg font-black text-slate-900 dark:text-white mt-2 leading-tight">${tName}</h3>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <span class="text-xs font-black text-brand-600 dark:text-brand-400 block">${ms.length} PJ</span>
+                            <span class="text-[10px] font-bold text-slate-400">${pts} pts</span>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-4 gap-2 text-center bg-slate-50 dark:bg-slate-900/50 p-3 rounded-xl border border-slate-100 dark:border-slate-800">
+                        <div><p class="text-[9px] font-bold text-slate-400">V</p><p class="font-sport text-2xl font-black text-emerald-500 leading-none mt-0.5">${w}</p></div>
+                        <div><p class="text-[9px] font-bold text-slate-400">E</p><p class="font-sport text-2xl font-black text-slate-500 leading-none mt-0.5">${d}</p></div>
+                        <div><p class="text-[9px] font-bold text-slate-400">D</p><p class="font-sport text-2xl font-black text-red-500 leading-none mt-0.5">${l}</p></div>
+                        <div><p class="text-[9px] font-bold text-slate-400">GF/GC</p><p class="font-sport text-2xl font-black text-slate-700 dark:text-slate-200 leading-none mt-0.5">${gf}:${ga}</p></div>
+                    </div>
                 </div>
-                <div class="grid grid-cols-4 gap-2 text-center bg-slate-50 dark:bg-slate-900/50 p-3 rounded-xl border border-slate-100 dark:border-slate-800">
-                    <div><p class="text-[9px] font-bold text-slate-400">V</p><p class="font-black text-green-500">${w}</p></div>
-                    <div><p class="text-[9px] font-bold text-slate-400">E</p><p class="font-black text-slate-500">${d}</p></div>
-                    <div><p class="text-[9px] font-bold text-slate-400">D</p><p class="font-black text-red-500">${l}</p></div>
-                    <div><p class="text-[9px] font-bold text-slate-400">GF/GC</p><p class="font-black text-slate-700 dark:text-slate-200">${gf}:${ga}</p></div>
+                <button type="button" onclick="window.toggleArchivedTournament(${idx})" class="mt-4 w-full py-2.5 rounded-xl bg-slate-100/80 dark:bg-slate-800/70 hover:bg-brand-50 dark:hover:bg-brand-900/30 text-slate-600 dark:text-slate-300 hover:text-brand-600 dark:hover:text-brand-400 text-xs font-bold transition flex items-center justify-center gap-2">
+                    <span id="arch-lbl-${idx}">Ver partidos</span>
+                    <i id="arch-chev-${idx}" class="fas fa-chevron-down text-[10px] transition-transform duration-200"></i>
+                </button>
+                <div id="arch-list-${idx}" class="hidden mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2 max-h-72 overflow-y-auto custom-scroll pr-1">
+                    ${matchesRows}
                 </div>
             </div>`;
     });
