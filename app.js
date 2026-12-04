@@ -4924,12 +4924,131 @@ window.submitPaymentReport = async function(e) {
     }
 };
 
+window._currentProofReportId = null;
+
+window.closeProofViewer = function() {
+    window._currentProofReportId = null;
+    const modal = document.getElementById('nisusProofViewerModal');
+    if (modal) modal.classList.add('hidden');
+};
+
+window.toggleProofZoom = function() {
+    const img = document.getElementById('nisus-proof-img');
+    const icon = document.getElementById('nisus-proof-zoom-icon');
+    if (!img) return;
+    const zoomed = img.dataset.zoomed === '1';
+    if (zoomed) {
+        img.dataset.zoomed = '0';
+        img.className = 'max-h-[55vh] max-w-full object-contain rounded-xl cursor-zoom-in transition-all duration-200 select-none';
+        if (icon) icon.className = 'fas fa-search-plus';
+    } else {
+        img.dataset.zoomed = '1';
+        img.className = 'w-[165%] sm:w-[140%] max-w-none h-auto rounded-xl cursor-zoom-out transition-all duration-200 select-none';
+        if (icon) icon.className = 'fas fa-search-minus';
+    }
+};
+
+window.openProofViewer = function(reportId) {
+    if (!window.isAdmin) return window.showToast('Solo administradores', true);
+    const r = (window.paymentReports || []).find(x => x && x.id === reportId);
+    if (!r || !r.proofUrl) return window.showToast('Comprobante no disponible', true);
+
+    window._currentProofReportId = reportId;
+
+    let modal = document.getElementById('nisusProofViewerModal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'nisusProofViewerModal';
+        modal.className = 'hidden fixed inset-0 bg-slate-950/85 z-[75] flex items-center justify-center p-4 modal-animate';
+        modal.onclick = (e) => { if (e.target === modal) window.closeProofViewer(); };
+        modal.innerHTML = `
+            <div class="bg-white dark:bg-darkcard w-full max-w-lg rounded-3xl overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-700 flex flex-col max-h-[92vh]">
+                <div class="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-3 bg-slate-50/90 dark:bg-slate-900/80 shrink-0">
+                    <div class="min-w-0">
+                        <p id="pv-player" class="font-black text-slate-900 dark:text-white text-base truncate"></p>
+                        <p id="pv-meta" class="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5"></p>
+                        <p id="pv-bs" class="text-[10px] font-bold text-brand-600 dark:text-brand-400 mt-0.5 hidden"></p>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <span id="pv-amount" class="font-sport text-2xl font-black text-emerald-600 dark:text-emerald-400 leading-none"></span>
+                        <button type="button" onclick="window.closeProofViewer()" class="w-8 h-8 rounded-full bg-slate-200/80 dark:bg-slate-800 text-slate-500 hover:text-red-500 flex items-center justify-center transition" title="Cerrar">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="relative bg-slate-950/95 flex-1 overflow-auto custom-scroll p-3 flex items-center justify-center min-h-[260px]">
+                    <div class="absolute top-3 right-3 z-20 flex gap-1.5">
+                        <button type="button" onclick="window.toggleProofZoom()" class="w-8 h-8 rounded-lg bg-slate-900/80 hover:bg-slate-800 text-white border border-white/15 flex items-center justify-center text-xs transition" title="Acercar / Alejar">
+                            <i id="nisus-proof-zoom-icon" class="fas fa-search-plus"></i>
+                        </button>
+                        <a id="pv-open-ext" href="#" target="_blank" rel="noopener noreferrer" class="w-8 h-8 rounded-lg bg-slate-900/80 hover:bg-slate-800 text-white border border-white/15 flex items-center justify-center text-xs transition" title="Abrir imagen original">
+                            <i class="fas fa-external-link-alt"></i>
+                        </a>
+                    </div>
+                    <img id="nisus-proof-img" src="" alt="Comprobante de pago" data-zoomed="0" onclick="window.toggleProofZoom()" class="max-h-[55vh] max-w-full object-contain rounded-xl cursor-zoom-in transition-all duration-200 select-none">
+                </div>
+
+                <div class="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/80 flex gap-2.5 shrink-0">
+                    <button type="button" id="pv-btn-reject" class="px-4 py-3 rounded-xl bg-red-50 dark:bg-red-900/25 hover:bg-red-100 text-red-600 dark:text-red-400 font-bold text-xs transition flex items-center justify-center gap-1.5">
+                        <i class="fas fa-times"></i> Rechazar
+                    </button>
+                    <button type="button" id="pv-btn-approve" class="flex-1 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-black text-xs uppercase tracking-wider shadow-sm transition flex items-center justify-center gap-2">
+                        <i class="fas fa-check"></i> Aprobar Pago
+                    </button>
+                </div>
+            </div>`;
+        document.body.appendChild(modal);
+    }
+
+    const dStr = r.date && r.date.includes('-')
+        ? new Date(r.date + 'T12:00:00').toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' })
+        : 'Hoy';
+    const refPart = r.method === 'Pago Móvil' ? ` · Ref: ${r.reference || 'N/A'}` : '';
+
+    document.getElementById('pv-player').textContent = `${r.playerName || 'Jugador'} — ${r.debtLabel || 'Abono a cuenta'}`;
+    document.getElementById('pv-meta').textContent = `${r.method || 'Pago'}${refPart} · ${dStr}`;
+    document.getElementById('pv-amount').textContent = `$${Number(r.amount || 0).toFixed(2)}`;
+
+    const bsEl = document.getElementById('pv-bs');
+    if (r.bsInfo) {
+        bsEl.textContent = `Calculado: ${r.bsInfo}`;
+        bsEl.classList.remove('hidden');
+    } else {
+        bsEl.textContent = '';
+        bsEl.classList.add('hidden');
+    }
+
+    const img = document.getElementById('nisus-proof-img');
+    img.src = r.proofUrl;
+    img.dataset.zoomed = '0';
+    img.className = 'max-h-[55vh] max-w-full object-contain rounded-xl cursor-zoom-in transition-all duration-200 select-none';
+    const zIcon = document.getElementById('nisus-proof-zoom-icon');
+    if (zIcon) zIcon.className = 'fas fa-search-plus';
+
+    document.getElementById('pv-open-ext').href = r.proofUrl;
+
+    document.getElementById('pv-btn-approve').onclick = async () => {
+        await window.approvePaymentReport(r.id);
+        window.closeProofViewer();
+    };
+    document.getElementById('pv-btn-reject').onclick = () => {
+        window.rejectPaymentReport(r.id);
+    };
+
+    modal.classList.remove('hidden');
+};
+
 window.renderPendingPaymentReports = function() {
     const reports = (window.paymentReports || []).filter(r => r && r.status === 'pending').sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     const badge = document.getElementById('nav-fin-badge');
     const panel = document.getElementById('pending-reports-panel');
     const countEl = document.getElementById('pending-reports-count');
     const listEl = document.getElementById('pending-reports-list');
+
+    if (window._currentProofReportId && !reports.some(r => r.id === window._currentProofReportId)) {
+        window.closeProofViewer();
+    }
 
     [badge, document.getElementById('nav-bottom-fin-badge')].forEach(el => {
         if (!el) return;
@@ -4952,7 +5071,7 @@ window.renderPendingPaymentReports = function() {
         const dStr = r.date && r.date.includes('-') ? new Date(r.date + 'T12:00:00').toLocaleDateString('es-ES', { day: '2-digit', month: 'short' }) : 'Hoy';
         const refTxt = r.method === 'Pago Móvil' ? ` · Ref: <strong>${r.reference || 'N/A'}</strong>` : '';
         const proofHtml = r.proofUrl
-            ? `<a href="${r.proofUrl}" target="_blank" rel="noopener noreferrer" class="mt-2 inline-flex items-center gap-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-brand-700 dark:text-brand-300 px-3 py-1.5 rounded-lg text-[11px] font-bold transition"><i class="fas fa-image"></i> Ver comprobante</a>`
+            ? `<button type="button" onclick="window.openProofViewer('${r.id}')" class="mt-2 inline-flex items-center gap-2 bg-slate-100 dark:bg-slate-800 hover:bg-brand-50 dark:hover:bg-brand-900/30 text-brand-700 dark:text-brand-300 px-3 py-1.5 rounded-lg text-[11px] font-bold transition"><i class="fas fa-image"></i> Ver comprobante</button>`
             : '';
         return `
             <div class="bg-white dark:bg-darkcard rounded-xl p-4 border border-amber-200 dark:border-slate-700 shadow-sm flex flex-col justify-between gap-3">
