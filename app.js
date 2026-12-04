@@ -201,16 +201,72 @@ let extraPaths = '';
 if (accent2) { extraPaths += `<rect x="35" y="0" width="30" height="100" fill="${accent}"/><rect x="33" y="0" width="2" height="100" fill="${accent2}"/><rect x="65" y="0" width="2" height="100" fill="${accent2}"/><polygon points="0,0 25,0 25,50 0,50" fill="${accent}"/><polygon points="75,0 100,0 100,50 75,50" fill="${accent}"/><path d="M35 15 Q50 35 65 15 Z" fill="${accent2}"/><polygon points="0,35 25,45 25,55 0,45" fill="${accent2}"/><polygon points="100,35 75,45 75,55 100,45" fill="${accent2}"/><rect x="20" y="75" width="60" height="5" fill="${accent2}"/>`; } else { extraPaths += `<path d="M40 15 C45 25, 55 25, 60 15 Z" fill="${accent}"/>`; }
 return `<svg viewBox="0 0 100 120" style="width:100%;height:100%;filter:${shadowFilter};"><defs><clipPath id="${cid}"><path d="M25 15 C35 15, 65 15, 75 15 L90 35 L75 45 L75 80 L25 80 L25 45 L10 35 Z"/></clipPath></defs><path d="M25 15 C35 15, 65 15, 75 15 L90 35 L75 45 L75 80 L25 80 L25 45 L10 35 Z" fill="${shirt}"/><g clip-path="url(#${cid})">${extraPaths}</g><path d="M25 15 C35 15, 65 15, 75 15 L90 35 L75 45 L75 80 L25 80 L25 45 L10 35 Z" fill="none" stroke="${strokeColor}" stroke-width="${strokeWidth}"/><path d="M25 82 L75 82 L75 105 L53 105 L50 90 L47 105 L25 105 Z" fill="${short}" stroke="${strokeColor}" stroke-width="${strokeWidth}"/><rect x="28" y="108" width="16" height="12" rx="2" fill="${sock}" stroke="${strokeColor}" stroke-width="${strokeWidth}"/><rect x="56" y="108" width="16" height="12" rx="2" fill="${sock}" stroke="${strokeColor}" stroke-width="${strokeWidth}"/></svg>`;
 };
+window.applyOppKitPreset = function(shirt, shorts, socks, gk) {
+    if (!window.isAdmin) return window.showToast('Solo edición', true);
+    const sEl = document.getElementById('m-opp-shirt');
+    const shEl = document.getElementById('m-opp-shorts');
+    const soEl = document.getElementById('m-opp-socks');
+    const gkEl = document.getElementById('m-opp-gk');
+    if (sEl) sEl.value = shirt;
+    if (shEl) shEl.value = shorts;
+    if (soEl) soEl.value = socks;
+    if (gkEl && gk) gkEl.value = gk;
+    window.renderKitsPreview();
+};
+
+window.ensureOppKitPresets = function() {
+    const shirtEl = document.getElementById('m-opp-shirt');
+    const gkEl = document.getElementById('m-opp-gk');
+    if (!shirtEl) return;
+
+    let bar = document.getElementById('opp-kit-presets');
+    if (!bar) {
+        // Encontrar el contenedor común de los selectores de color rival
+        let anchor = shirtEl.parentElement;
+        if (gkEl) {
+            let cur = shirtEl.parentElement;
+            while (cur && !cur.contains(gkEl)) cur = cur.parentElement;
+            if (cur) anchor = cur;
+        }
+        if (!anchor || !anchor.parentNode) return;
+
+        const presets = [
+            { lbl: 'Rojo',      c: '#dc2626', sh: '#dc2626', so: '#dc2626', gk: '#22c55e' },
+            { lbl: 'Azul',      c: '#2563eb', sh: '#1e3a8a', so: '#2563eb', gk: '#facc15' },
+            { lbl: 'Negro',     c: '#111827', sh: '#111827', so: '#111827', gk: '#22c55e' },
+            { lbl: 'Blanco',    c: '#ffffff', sh: '#ffffff', so: '#ffffff', gk: '#0ea5e9' },
+            { lbl: 'Amarillo',  c: '#eab308', sh: '#111827', so: '#eab308', gk: '#2563eb' },
+            { lbl: 'Verde',     c: '#16a34a', sh: '#16a34a', so: '#16a34a', gk: '#f97316' },
+            { lbl: 'Vinotinto', c: '#7f1d1d', sh: '#7f1d1d', so: '#7f1d1d', gk: '#facc15' },
+            { lbl: 'Naranja',   c: '#f97316', sh: '#111827', so: '#f97316', gk: '#2563eb' },
+            { lbl: 'Morado',    c: '#7c3aed', sh: '#7c3aed', so: '#7c3aed', gk: '#facc15' }
+        ];
+
+        bar = document.createElement('div');
+        bar.id = 'opp-kit-presets';
+        bar.className = `admin-only ${window.isAdmin ? '' : 'force-hidden'} mt-2.5 flex flex-wrap items-center gap-1.5`;
+        bar.innerHTML = `<span class="text-[10px] font-black uppercase tracking-wider text-slate-400 mr-1">Rápidos:</span>` + presets.map(p => `
+            <button type="button" onclick="window.applyOppKitPreset('${p.c}','${p.sh}','${p.so}','${p.gk}')" title="${p.lbl}" class="w-6 h-6 rounded-full border-2 border-white dark:border-slate-700 shadow-sm ring-1 ring-slate-300 dark:ring-slate-600 hover:scale-110 transition cursor-pointer" style="background:${p.c};"></button>
+        `).join('');
+
+        anchor.insertAdjacentElement('afterend', bar);
+    } else {
+        if (window.isAdmin) bar.classList.remove('force-hidden');
+        else bar.classList.add('force-hidden');
+    }
+};
+
 window.renderKitsPreview = function() {
-const kit = document.getElementById('m-kit')?.value || 'white_blue';
-let nS='#ffffff', nA='#0284c7', nSh='#111827', nSo='#111827', nAc2='#111827';
-if (kit === 'black') { nS='#050505'; nA='#050505'; nAc2=null; nSh='#050505'; nSo='#050505'; }
-const oS = document.getElementById('m-opp-shirt')?.value || '#ff0000', oSh = document.getElementById('m-opp-shorts')?.value || '#ff0000', oSo = document.getElementById('m-opp-socks')?.value || '#ff0000', oGk = document.getElementById('m-opp-gk')?.value || '#00ff00';
-const dN = document.getElementById('kit-nisus-outfield'); if(dN) dN.innerHTML = window.generateKitSVG(nS, nA, nSh, nSo, nAc2);
-const dNG = document.getElementById('kit-nisus-gk'); if(dNG) dNG.innerHTML = window.generateKitSVG('#eab308', '#050505', '#050505', '#050505');
-const dO = document.getElementById('kit-opp-outfield'); if(dO) dO.innerHTML = window.generateKitSVG(oS, oS, oSh, oSo);
-const dOG = document.getElementById('kit-opp-gk'); if(dOG) dOG.innerHTML = window.generateKitSVG(oGk, oGk, oGk, oGk);
-const lbl = document.getElementById('label-opp-kit'); if(lbl) lbl.textContent = document.getElementById('m-opponent')?.value || 'Rival';
+    const kit = document.getElementById('m-kit')?.value || 'white_blue';
+    let nS = '#ffffff', nA = '#0284c7', nSh = '#111827', nSo = '#111827', nAc2 = '#111827';
+    if (kit === 'black') { nS = '#050505'; nA = '#050505'; nAc2 = null; nSh = '#050505'; nSo = '#050505'; }
+    const oS = document.getElementById('m-opp-shirt')?.value || '#ff0000', oSh = document.getElementById('m-opp-shorts')?.value || '#ff0000', oSo = document.getElementById('m-opp-socks')?.value || '#ff0000', oGk = document.getElementById('m-opp-gk')?.value || '#00ff00';
+    const dN = document.getElementById('kit-nisus-outfield'); if (dN) dN.innerHTML = window.generateKitSVG(nS, nA, nSh, nSo, nAc2);
+    const dNG = document.getElementById('kit-nisus-gk'); if (dNG) dNG.innerHTML = window.generateKitSVG('#eab308', '#050505', '#050505', '#050505');
+    const dO = document.getElementById('kit-opp-outfield'); if (dO) dO.innerHTML = window.generateKitSVG(oS, oS, oSh, oSo);
+    const dOG = document.getElementById('kit-opp-gk'); if (dOG) dOG.innerHTML = window.generateKitSVG(oGk, oGk, oGk, oGk);
+    const lbl = document.getElementById('label-opp-kit'); if (lbl) lbl.textContent = document.getElementById('m-opponent')?.value || 'Rival';
+    window.ensureOppKitPresets();
 };
 window.getDiscipline = function(playerId, tournament) {
 if (!tournament || !playerId) return { suspended: false, yellows: 0, suspensionsLeft: 0 };
@@ -270,6 +326,59 @@ else if (statKey === ev.type) count++;
 return count;
 };
 window.toggleReturnDateField = function() { const s = document.getElementById('p-status').value; const c = document.getElementById('p-return-date-container'); if(s==='injured'||s==='absent'||s==='inactive') c.classList.remove('hidden'); else c.classList.add('hidden'); };
+window.checkDuplicateJerseyNumber = function() {
+    const numEl = document.getElementById('p-number');
+    if (!numEl || !numEl.parentNode) return;
+
+    let warn = document.getElementById('p-number-dup-warn');
+    if (!warn) {
+        warn = document.createElement('p');
+        warn.id = 'p-number-dup-warn';
+        warn.className = 'hidden mt-1.5 text-[11px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/25 border border-amber-200 dark:border-amber-800/50 px-2.5 py-1.5 rounded-lg flex items-center gap-1.5';
+        numEl.insertAdjacentElement('afterend', warn);
+    }
+
+    const val = String(numEl.value || '').trim();
+    const curId = document.getElementById('p-id')?.value || '';
+    const isStaff = document.getElementById('p-is-staff')?.checked;
+    const status = document.getElementById('p-status')?.value || 'active';
+
+    if (!window.isAdmin || !val || isStaff || status === 'inactive') {
+        warn.classList.add('hidden');
+        numEl.classList.remove('!border-amber-400', 'ring-2', 'ring-amber-400/40');
+        return;
+    }
+
+    const clash = (window.players || []).find(p =>
+        p && p.id !== curId && !p.isStaff && p.status !== 'inactive' && String(p.number ?? '').trim() === val
+    );
+
+    if (clash) {
+        warn.innerHTML = `<i class="fas fa-exclamation-triangle text-amber-500 shrink-0"></i><span>El dorsal <strong>#${val}</strong> ya lo usa <strong>${clash.name || 'otro jugador'}</strong></span>`;
+        warn.classList.remove('hidden');
+        numEl.classList.add('!border-amber-400', 'ring-2', 'ring-amber-400/40');
+    } else {
+        warn.classList.add('hidden');
+        numEl.classList.remove('!border-amber-400', 'ring-2', 'ring-amber-400/40');
+    }
+};
+
+window.setupJerseyValidation = function() {
+    const numEl = document.getElementById('p-number');
+    if (numEl && !numEl._jerseyWatchReady) {
+        numEl._jerseyWatchReady = true;
+        numEl.addEventListener('input', window.checkDuplicateJerseyNumber);
+        numEl.addEventListener('change', window.checkDuplicateJerseyNumber);
+    }
+    ['p-is-staff', 'p-status'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el && !el._jerseyWatchReady) {
+            el._jerseyWatchReady = true;
+            el.addEventListener('change', window.checkDuplicateJerseyNumber);
+        }
+    });
+    window.checkDuplicateJerseyNumber();
+};
 window.ensureMainPositionField = function() {
     const secSel = document.getElementById('p-position');
     if (!secSel || document.getElementById('p-main-position')) return;
@@ -333,6 +442,7 @@ window.newPlayer = function() {
     const notesInput = document.getElementById('p-status-notes');
     if (notesInput) notesInput.value = '';
     window._setupPhotoDropzone();
+    window.setupJerseyValidation();
     window.updateAdminUI();
     window.showSection('playerForm');
 };window.handleImageUpload = function(e) { const f = e.target.files[0]; if(!f) return; if(!f.type.startsWith('image/')) return window.showToast('Solo imágenes', true); window._compressPlayerImage(f); };
@@ -405,7 +515,7 @@ const secPos = pos.filter(x => x !== mainPos);
 if (mainSel) mainSel.value = mainPos;
 if (sel) { for (let i = 0; i < sel.options.length; i++) sel.options[i].selected = secPos.includes(sel.options[i].value); }
 if(p.image){ document.getElementById('p-image-preview').src=p.image; document.getElementById('p-image-preview').classList.remove('hidden'); document.getElementById('p-image-placeholder').classList.add('hidden'); const overlay = document.getElementById('p-image-overlay'); if(overlay) overlay.classList.add('flex-show'); } else { document.getElementById('p-image-preview').classList.add('hidden'); document.getElementById('p-image-placeholder').classList.remove('hidden'); const overlay = document.getElementById('p-image-overlay'); if(overlay) overlay.classList.remove('flex-show'); }
-window._pendingPhotoBlob = null; window._removePhotoFlag = false; window._setupPhotoDropzone();
+window._pendingPhotoBlob = null; window._removePhotoFlag = false; window._setupPhotoDropzone();window.setupJerseyValidation();
 document.getElementById('form-title').innerHTML = '<i class="fas fa-user-edit text-brand-500 mr-2"></i>Editar Ficha'; window.toggleReturnDateField(); window.updateAdminUI(); window.showSection('playerForm');
 };
 window.deletePlayer = function(id) { window.showConfirm('¿Eliminar jugador permanentemente?', async () => { try { await db.collection(window.playersPath).doc(id).delete(); try { await firebase.storage().ref(`jugadores/${id}.jpg`).delete(); } catch(err) {} window.showToast('Eliminado'); } catch(e) { window.showToast('Error', true); } }); };
