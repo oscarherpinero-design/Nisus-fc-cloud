@@ -5305,6 +5305,267 @@ window.setupKeyboardShortcuts = function() {
         }
     });
 };
+window._globalSearchActions = [];
+
+window.closeGlobalSearch = function() {
+    const modal = document.getElementById('nisusGlobalSearchModal');
+    if (modal) modal.classList.add('hidden');
+};
+
+window.openGlobalSearch = function() {
+    let modal = document.getElementById('nisusGlobalSearchModal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'nisusGlobalSearchModal';
+        modal.className = 'hidden fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-[85] flex items-start justify-center p-4 pt-14 sm:pt-20 modal-animate';
+        modal.onclick = (e) => { if (e.target === modal) window.closeGlobalSearch(); };
+        modal.innerHTML = `
+            <div class="bg-white dark:bg-darkcard w-full max-w-xl rounded-3xl overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-700 flex flex-col max-h-[80vh]">
+                <div class="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center gap-3 bg-slate-50/90 dark:bg-slate-900/80">
+                    <i class="fas fa-search text-brand-500 text-base pl-1"></i>
+                    <input type="text" id="global-search-input" autocomplete="off" placeholder="Buscar jugador, dorsal, rival, torneo o utilería..." oninput="window.renderGlobalSearchResults()" class="public-filter flex-1 bg-transparent border-0 outline-none text-sm sm:text-base font-bold text-slate-900 dark:text-white placeholder-slate-400">
+                    <kbd class="hidden sm:inline-block px-2 py-0.5 rounded-md bg-slate-200/80 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-[10px] font-black">ESC</kbd>
+                    <button type="button" onclick="window.closeGlobalSearch()" class="w-8 h-8 rounded-full bg-slate-200/80 dark:bg-slate-800 text-slate-500 hover:text-red-500 flex items-center justify-center transition shrink-0" title="Cerrar">
+                        <i class="fas fa-times text-xs"></i>
+                    </button>
+                </div>
+                <div id="global-search-results" class="p-3 overflow-y-auto custom-scroll space-y-4"></div>
+                <div class="px-4 py-2.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 flex items-center justify-between text-[10px] font-bold text-slate-400">
+                    <span><i class="fas fa-bolt text-amber-500 mr-1"></i>Enter abre el primer resultado</span>
+                    <span class="hidden sm:inline">Atajo: Ctrl + K</span>
+                </div>
+            </div>`;
+        document.body.appendChild(modal);
+
+        const inp = document.getElementById('global-search-input');
+        if (inp) {
+            inp.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && window._globalSearchActions.length > 0) {
+                    e.preventDefault();
+                    window.runGlobalSearchAction(0);
+                }
+            });
+        }
+    }
+
+    modal.classList.remove('hidden');
+    const inp = document.getElementById('global-search-input');
+    if (inp) {
+        inp.value = '';
+        setTimeout(() => inp.focus(), 30);
+    }
+    window.renderGlobalSearchResults();
+};
+
+window.runGlobalSearchAction = function(idx) {
+    const fn = window._globalSearchActions[idx];
+    window.closeGlobalSearch();
+    if (typeof fn === 'function') fn();
+};
+
+window.renderGlobalSearchResults = function() {
+    const box = document.getElementById('global-search-results');
+    const inp = document.getElementById('global-search-input');
+    if (!box || !inp) return;
+
+    const q = inp.value.trim().toLowerCase();
+    window._globalSearchActions = [];
+
+    const addAction = (fn) => {
+        const idx = window._globalSearchActions.length;
+        window._globalSearchActions.push(fn);
+        return idx;
+    };
+
+    const quickSections = [
+        { id: 'dashboard',  lbl: 'Inicio',         icon: 'fa-home',           color: 'text-brand-500' },
+        { id: 'players',    lbl: 'Plantilla',      icon: 'fa-users',          color: 'text-sky-500' },
+        { id: 'matches',    lbl: 'Partidos',       icon: 'fa-futbol',         color: 'text-emerald-500' },
+        { id: 'stats',      lbl: 'Estadísticas',   icon: 'fa-chart-bar',      color: 'text-amber-500' },
+        { id: 'finances',   lbl: 'Finanzas',       icon: 'fa-wallet',         color: 'text-green-500' },
+        { id: 'attendance', lbl: 'Entrenamientos', icon: 'fa-running',        color: 'text-purple-500' },
+        { id: 'inventory',  lbl: 'Utilería',       icon: 'fa-boxes',          color: 'text-orange-500' }
+    ];
+
+    if (!q) {
+        box.innerHTML = `
+            <div>
+                <p class="px-2 mb-2 text-[10px] font-black uppercase tracking-widest text-slate-400">Accesos Rápidos</p>
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    ${quickSections.map(s => {
+                        const idx = addAction(() => window.showSection(s.id));
+                        return `
+                            <button type="button" onclick="window.runGlobalSearchAction(${idx})" class="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 hover:bg-brand-50 dark:hover:bg-brand-900/30 border border-slate-200/70 dark:border-slate-800 text-left transition">
+                                <i class="fas ${s.icon} ${s.color} text-sm w-4 text-center"></i>
+                                <span class="text-xs font-black text-slate-700 dark:text-slate-200 truncate">${s.lbl}</span>
+                            </button>`;
+                    }).join('')}
+                </div>
+            </div>`;
+        return;
+    }
+
+    const secHits = quickSections.filter(s => s.lbl.toLowerCase().includes(q));
+
+    const playerHits = (window.players || []).filter(p => {
+        if (!p) return false;
+        const pos = Array.isArray(p.positions) ? p.positions.join(' ') : (p.position || '');
+        const hay = `${p.name || ''} ${p.alias || ''} ${p.number || ''} ${pos}`.toLowerCase();
+        return hay.includes(q);
+    }).slice(0, 6);
+
+    const matchHits = (window.matches || []).filter(m => {
+        if (!m) return false;
+        const hay = `${m.opponent || ''} ${m.tournament || ''} ${m.season || ''} ${m.matchday || ''} ${m.location || ''}`.toLowerCase();
+        return hay.includes(q);
+    }).sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0)).slice(0, 6);
+
+    const invHits = (window.inventory || []).filter(i => {
+        if (!i) return false;
+        const hay = `${i.name || ''} ${i.category || ''} ${i.notes || ''}`.toLowerCase();
+        return hay.includes(q);
+    }).slice(0, 5);
+
+    let html = '';
+
+    if (playerHits.length > 0) {
+        html += `
+            <div>
+                <p class="px-2 mb-1.5 text-[10px] font-black uppercase tracking-widest text-slate-400">Plantilla (${playerHits.length})</p>
+                <div class="space-y-1">
+                    ${playerHits.map(p => {
+                        const idx = addAction(() => window.openPlayerProfile(p.id));
+                        const nm = (p.name || 'Jugador').trim();
+                        const posTxt = p.isStaff ? 'Cuerpo Técnico' : (p.mainPosition || (Array.isArray(p.positions) ? p.positions[0] : p.position) || 'Jugador');
+                        const av = p.image
+                            ? `<img src="${p.image}" class="w-9 h-9 rounded-xl object-cover shrink-0">`
+                            : `<div class="w-9 h-9 rounded-xl bg-brand-100 dark:bg-brand-900/50 text-brand-600 dark:text-brand-300 font-black text-xs flex items-center justify-center shrink-0">${nm.charAt(0).toUpperCase()}</div>`;
+                        return `
+                            <button type="button" onclick="window.runGlobalSearchAction(${idx})" class="w-full flex items-center justify-between gap-3 p-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800/80 transition text-left">
+                                <div class="flex items-center gap-3 min-w-0">
+                                    ${av}
+                                    <div class="min-w-0">
+                                        <p class="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate">${p.number ? `#${p.number} · ` : ''}${nm}${p.alias ? ` <span class="font-medium italic text-slate-400">"${p.alias}"</span>` : ''}</p>
+                                        <p class="text-[10px] font-bold text-slate-400 truncate">${posTxt}</p>
+                                    </div>
+                                </div>
+                                <i class="fas fa-chevron-right text-[10px] text-slate-300 dark:text-slate-600 shrink-0"></i>
+                            </button>`;
+                    }).join('')}
+                </div>
+            </div>`;
+    }
+
+    if (matchHits.length > 0) {
+        html += `
+            <div>
+                <p class="px-2 mb-1.5 text-[10px] font-black uppercase tracking-widest text-slate-400">Partidos (${matchHits.length})</p>
+                <div class="space-y-1">
+                    ${matchHits.map(m => {
+                        const idx = addAction(() => window.editMatch(m.id));
+                        const dStr = m.date && m.date.includes('-') ? new Date(m.date + 'T12:00:00').toLocaleDateString('es-ES', { day: '2-digit', month: 'short' }) : 'S/F';
+                        const isFin = ['finished', 'forfait', 'archived'].includes(m.status);
+                        const scorePill = isFin
+                            ? `<span class="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 font-sport text-base font-black text-slate-800 dark:text-white shrink-0">${m.status === 'forfait' ? '3-0' : `${m.goalsUs ?? 0}-${m.goalsThem ?? 0}`}</span>`
+                            : `<span class="px-2 py-0.5 rounded-lg bg-sky-50 dark:bg-sky-900/30 text-sky-600 dark:text-sky-400 text-[10px] font-black shrink-0">Por Jugar</span>`;
+                        return `
+                            <button type="button" onclick="window.runGlobalSearchAction(${idx})" class="w-full flex items-center justify-between gap-3 p-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800/80 transition text-left">
+                                <div class="flex items-center gap-3 min-w-0">
+                                    <div class="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-sm shrink-0"><i class="fas fa-futbol"></i></div>
+                                    <div class="min-w-0">
+                                        <p class="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate">vs ${m.opponent || 'Rival'}</p>
+                                        <p class="text-[10px] font-bold text-slate-400 truncate">${dStr} · ${m.tournament || 'Amistoso'}${m.modality ? ` · ${m.modality.toUpperCase()}` : ''}</p>
+                                    </div>
+                                </div>
+                                ${scorePill}
+                            </button>`;
+                    }).join('')}
+                </div>
+            </div>`;
+    }
+
+    if (invHits.length > 0) {
+        html += `
+            <div>
+                <p class="px-2 mb-1.5 text-[10px] font-black uppercase tracking-widest text-slate-400">Utilería (${invHits.length})</p>
+                <div class="space-y-1">
+                    ${invHits.map(i => {
+                        const idx = addAction(() => {
+                            window.inventoryCategoryFilter = i.category || 'all';
+                            window.showSection('inventory');
+                        });
+                        const stock = Math.max(0, (parseInt(i.total) || 0) - (parseInt(i.lost) || 0));
+                        return `
+                            <button type="button" onclick="window.runGlobalSearchAction(${idx})" class="w-full flex items-center justify-between gap-3 p-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800/80 transition text-left">
+                                <div class="flex items-center gap-3 min-w-0">
+                                    <div class="w-9 h-9 rounded-xl bg-orange-500/15 text-orange-600 dark:text-orange-400 flex items-center justify-center text-sm shrink-0"><i class="fas fa-box-open"></i></div>
+                                    <div class="min-w-0">
+                                        <p class="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate">${i.name}</p>
+                                        <p class="text-[10px] font-bold text-slate-400 truncate">${i.category || 'Otro'}</p>
+                                    </div>
+                                </div>
+                                <span class="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-black text-slate-700 dark:text-slate-200 shrink-0">${stock} disp.</span>
+                            </button>`;
+                    }).join('')}
+                </div>
+            </div>`;
+    }
+
+    if (secHits.length > 0) {
+        html += `
+            <div>
+                <p class="px-2 mb-1.5 text-[10px] font-black uppercase tracking-widest text-slate-400">Secciones</p>
+                <div class="flex flex-wrap gap-2 px-1">
+                    ${secHits.map(s => {
+                        const idx = addAction(() => window.showSection(s.id));
+                        return `
+                            <button type="button" onclick="window.runGlobalSearchAction(${idx})" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-brand-50 dark:hover:bg-brand-900/30 text-xs font-black text-slate-700 dark:text-slate-200 transition">
+                                <i class="fas ${s.icon} ${s.color}"></i> ${s.lbl}
+                            </button>`;
+                    }).join('')}
+                </div>
+            </div>`;
+    }
+
+    if (!html) {
+        html = `
+            <div class="py-10 text-center text-slate-400">
+                <i class="fas fa-search text-2xl mb-2 opacity-40"></i>
+                <p class="text-xs font-bold">No se encontraron resultados para "${inp.value.trim()}"</p>
+            </div>`;
+    }
+
+    box.innerHTML = html;
+};
+
+window.initGlobalSearch = function() {
+    const adminBtn = document.getElementById('btn-admin');
+    if (adminBtn && adminBtn.parentNode && !document.getElementById('btn-global-search')) {
+        const btn = document.createElement('button');
+        btn.id = 'btn-global-search';
+        btn.type = 'button';
+        btn.onclick = window.openGlobalSearch;
+        btn.title = 'Buscar en NISUS FC (Ctrl + K)';
+        btn.className = adminBtn.className || 'w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition';
+        btn.innerHTML = '<i class="fas fa-search text-xs sm:text-sm"></i>';
+        adminBtn.parentNode.insertBefore(btn, adminBtn);
+    }
+
+    if (window._nisusGlobalSearchKeyReady) return;
+    window._nisusGlobalSearchKeyReady = true;
+
+    document.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+            e.preventDefault();
+            const modal = document.getElementById('nisusGlobalSearchModal');
+            if (modal && !modal.classList.contains('hidden')) window.closeGlobalSearch();
+            else window.openGlobalSearch();
+        } else if (e.key === 'Escape') {
+            const modal = document.getElementById('nisusGlobalSearchModal');
+            if (modal && !modal.classList.contains('hidden')) window.closeGlobalSearch();
+        }
+    });
+};
 window.initApp = async function() {
 if(window.appInitialized) return; window.appInitialized = true;
 if (typeof loadInitialData === 'function') await loadInitialData();
@@ -5312,6 +5573,7 @@ if (typeof setupRealtimeListeners === 'function') setupRealtimeListeners();
 if (typeof window.setupPWA === 'function') window.setupPWA();
 if (typeof window.updateAdminUI === 'function') window.updateAdminUI();
 if (typeof window.setupKeyboardShortcuts === 'function') window.setupKeyboardShortcuts();
+if (typeof window.initGlobalSearch === 'function') window.initGlobalSearch();    
 document.addEventListener('mousemove', window.dragMove);
 document.addEventListener('mouseup', window.dragEnd);
 const p = document.getElementById('tactical-pitch');
