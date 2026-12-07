@@ -167,6 +167,7 @@ window.updateAdminUI = function() {
         document.querySelectorAll('.admin-only').forEach(el => el.classList.add('force-hidden'));
     }
     if (typeof window.renderSideMenuHeader === 'function') window.renderSideMenuHeader();
+    if (typeof window.renderMatchReadOnlyView === 'function') window.renderMatchReadOnlyView();
 };
 window.toggleAdmin = function() {
 if(window.isAdmin) { window.isAdmin=false; localStorage.removeItem('nisus_admin'); if(typeof window.clearRate === 'function') window.clearRate(); window.updateAdminUI(); window.showToast("Modo lectura activado"); }
@@ -1263,7 +1264,151 @@ btnPizarra.classList.replace('text-brand-600', 'text-slate-500'); btnPizarra.cla
 contentPizarra.classList.add('hidden'); contentPizarra.classList.remove('flex'); contentEventos.classList.remove('hidden');
 }
 }
+window._currentViewingMatchId = null;
+
+window.renderMatchReadOnlyView = function() {
+    const form = document.getElementById('match-form');
+    if (!form) return;
+
+    const titleEl = document.getElementById('match-form-title');
+    let hero = document.getElementById('match-ro-hero');
+
+    // Si es Admin o se está creando un partido nuevo, restaurar el formulario completo
+    if (window.isAdmin || !window._currentViewingMatchId) {
+        if (hero) hero.classList.add('hidden');
+        form.querySelectorAll('[data-ro-hidden="1"]').forEach(el => {
+            el.classList.remove('hidden');
+            delete el.dataset.roHidden;
+        });
+        if (titleEl && window._currentViewingMatchId) {
+            titleEl.innerHTML = '<i class="fas fa-edit text-brand-500 mr-2"></i>Editar Partido';
+        }
+        return;
+    }
+
+    const m = (window.matches || []).find(x => x && x.id === window._currentViewingMatchId);
+    if (!m) return;
+
+    if (titleEl) {
+        titleEl.innerHTML = '<i class="fas fa-futbol text-brand-500 mr-2"></i>Ficha del Partido';
+    }
+
+    // Ocultar únicamente los bloques de campos editables, dejando visibles Pizarra y Eventos
+    const oppEl = document.getElementById('m-opponent');
+    const pitchEl = document.getElementById('tactical-pitch');
+    const eventsEl = document.getElementById('m-events-list');
+    const tabBtnEl = document.getElementById('tab-btn-pizarra');
+
+    let container = form;
+    while (container && oppEl && pitchEl) {
+        const kids = Array.from(container.children).filter(c => c.id !== 'match-ro-hero');
+        const shared = kids.find(c => c.contains(oppEl) && c.contains(pitchEl));
+        if (shared) container = shared;
+        else break;
+    }
+
+    Array.from(container.children).forEach(ch => {
+        if (ch.id === 'match-ro-hero') return;
+        const isKeep = (pitchEl && ch.contains(pitchEl)) || (eventsEl && ch.contains(eventsEl)) || (tabBtnEl && ch.contains(tabBtnEl));
+        if (!isKeep) {
+            ch.classList.add('hidden');
+            ch.dataset.roHidden = '1';
+        }
+    });
+
+    if (!hero) {
+        hero = document.createElement('div');
+        hero.id = 'match-ro-hero';
+        hero.className = 'mb-5';
+        form.prepend(hero);
+    }
+    hero.classList.remove('hidden');
+
+    const isFin = ['finished', 'forfait', 'archived'].includes(m.status);
+    const us = m.status === 'forfait' ? 3 : (parseInt(m.goalsUs) || 0);
+    const them = m.status === 'forfait' ? 0 : (parseInt(m.goalsThem) || 0);
+
+    let statusText = 'Por Jugar', statusCls = 'bg-sky-500/20 text-sky-200 border-sky-400/40', barGrad = 'linear-gradient(90deg, #0ea5e9, #38bdf8)';
+    if (m.status === 'forfait') {
+        statusText = 'Victoria por Forfait'; statusCls = 'bg-purple-500/25 text-purple-200 border-purple-400/40'; barGrad = 'linear-gradient(90deg, #a855f7, #10b981)';
+    } else if (isFin) {
+        if (us > them) { statusText = 'Victoria'; statusCls = 'bg-emerald-500/25 text-emerald-200 border-emerald-400/40'; barGrad = 'linear-gradient(90deg, #10b981, #34d399)'; }
+        else if (us < them) { statusText = 'Derrota'; statusCls = 'bg-red-500/25 text-red-200 border-red-400/40'; barGrad = 'linear-gradient(90deg, #ef4444, #fb7185)'; }
+        else { statusText = 'Empate'; statusCls = 'bg-amber-500/25 text-amber-200 border-amber-400/40'; barGrad = 'linear-gradient(90deg, #f59e0b, #fbbf24)'; }
+    }
+
+    const dStr = m.date && m.date.includes('-')
+        ? new Date(m.date + 'T12:00:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })
+        : 'Fecha por definir';
+    const tStr = typeof window.formatMatchTime === 'function' ? window.formatMatchTime(m.time) : (m.time || '');
+    const modLbl = m.modality === 'f7' ? 'Fútbol 7' : 'Fútbol 11';
+    const tourneyLine = [m.tournament || 'Amistoso', m.matchday ? `Jornada ${m.matchday}` : '', m.season ? `T. ${m.season}` : ''].filter(Boolean).join(' · ');
+
+    let nS = '#ffffff', nA = '#0284c7', nSh = '#111827', nSo = '#111827', nAc2 = '#111827';
+    if (m.kit === 'black') { nS = '#050505'; nA = '#050505'; nAc2 = null; nSh = '#050505'; nSo = '#050505'; }
+
+    const scoreHtml = isFin
+        ? `<div class="flex items-center justify-center gap-3">
+               <span class="font-sport text-5xl sm:text-6xl font-black leading-none ${us > them ? 'text-emerald-400' : (us < them ? 'text-rose-400' : 'text-amber-300')}">${us}</span>
+               <span class="text-white/30 font-black text-2xl">-</span>
+               <span class="font-sport text-5xl sm:text-6xl font-black leading-none text-white">${them}</span>
+           </div>`
+        : `<span class="px-4 py-1.5 rounded-full bg-white/10 border border-white/15 font-sport text-2xl font-black italic text-amber-300 tracking-wider">VS</span>`;
+
+    const capObj = m.captain ? (window.players || []).find(p => p && p.id === m.captain) : null;
+    const mvpObj = (isFin && m.mvp) ? (window.players || []).find(p => p && p.id === m.mvp) : null;
+
+    const pills = [];
+    if (m.formation) pills.push(`<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white/10 border border-white/15 text-[11px] font-bold text-sky-200"><i class="fas fa-chess-board text-sky-400"></i> ${m.formation}</span>`);
+    if (capObj) pills.push(`<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white/10 border border-white/15 text-[11px] font-bold text-white"><span class="w-4 h-4 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black inline-flex items-center justify-center">C</span> ${capObj.name}</span>`);
+    if (mvpObj) pills.push(`<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-400/20 border border-amber-300/40 text-[11px] font-black text-amber-200"><i class="fas fa-star text-amber-400"></i> MVP: ${mvpObj.name}</span>`);
+
+    const mapBtn = m.location
+        ? (m.location.startsWith('http')
+            ? `<a href="${m.location}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white text-slate-900 hover:bg-sky-50 text-xs font-black transition shadow-sm"><i class="fas fa-map-marked-alt text-brand-600"></i> Cómo llegar</a>`
+            : `<span class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-xs font-bold text-slate-200"><i class="fas fa-map-marker-alt text-amber-300"></i> ${m.location}</span>`)
+        : '';
+
+    const shareBtn = isFin
+        ? `<button type="button" onclick="window.exportMatchResult('${m.id}')" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-400 text-white text-xs font-black transition shadow-sm"><i class="fas fa-share-alt"></i> Compartir Resultado</button>`
+        : '';
+
+    hero.innerHTML = `
+        <div class="rounded-3xl p-5 sm:p-6 relative overflow-hidden shadow-xl border border-sky-400/25 text-white" style="background:linear-gradient(155deg, #020617 0%, #082f49 55%, #0f172a 100%);">
+            <div style="position:absolute; top:0; left:0; right:0; height:4px; background:${barGrad};"></div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4 relative z-10">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span class="px-3 py-1 rounded-full border text-[10px] font-black uppercase tracking-wider ${statusCls}">${statusText}</span>
+                    <span class="px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-[10px] font-black uppercase tracking-wider text-sky-200">${modLbl}</span>
+                </div>
+                <p class="text-[11px] font-bold text-sky-200/90"><i class="fas fa-trophy text-amber-400 mr-1"></i>${tourneyLine}</p>
+            </div>
+
+            <div class="flex items-center justify-between gap-3 py-4 px-3 rounded-2xl bg-slate-950/45 border border-white/10 mb-4 relative z-10">
+                <div class="flex flex-col items-center w-[34%]">
+                    <div class="w-12 h-16 sm:w-14 sm:h-18 mb-1.5">${window.generateKitSVG(nS, nA, nSh, nSo, nAc2)}</div>
+                    <p class="text-xs sm:text-sm font-black uppercase tracking-wider text-center">NISUS FC</p>
+                </div>
+                <div class="w-[32%] flex justify-center">${scoreHtml}</div>
+                <div class="flex flex-col items-center w-[34%]">
+                    <div class="w-12 h-16 sm:w-14 sm:h-18 mb-1.5">${window.generateKitSVG(m.oppColor || '#ff0000', m.oppColor || '#ff0000', m.oppShorts || m.oppColor || '#ff0000', m.oppSocks || m.oppColor || '#ff0000')}</div>
+                    <p class="text-xs sm:text-sm font-black uppercase tracking-wider text-center truncate w-full" title="${m.opponent || 'Rival'}">${m.opponent || 'Rival'}</p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-center gap-2 text-xs font-bold text-slate-200 mb-3 relative z-10">
+                <span class="capitalize"><i class="far fa-calendar-alt text-sky-400 mr-1.5"></i>${dStr}</span>
+                ${tStr ? `<span class="px-2.5 py-0.5 rounded-full bg-amber-400/20 text-amber-200 border border-amber-300/30 font-black"><i class="far fa-clock mr-1"></i>${tStr}</span>` : ''}
+            </div>
+
+            ${pills.length > 0 ? `<div class="flex flex-wrap items-center justify-center gap-2 mb-3 relative z-10">${pills.join('')}</div>` : ''}
+            ${m.notes ? `<p class="text-xs text-slate-200/90 italic text-center bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5 mb-3 relative z-10">"${m.notes}"</p>` : ''}
+            ${(mapBtn || shareBtn) ? `<div class="flex flex-wrap items-center justify-center gap-2.5 pt-1 relative z-10">${mapBtn}${shareBtn}</div>` : ''}
+        </div>`;
+};
 window.newMatch = function() {
+window._currentViewingMatchId = null;    
 document.getElementById('match-form').reset(); document.getElementById('m-id').value = ''; document.getElementById('match-form-title').innerHTML = '<i class="fas fa-plus text-brand-500 mr-2"></i>Agendar Partido';
 document.getElementById('m-goals-us').value = ''; document.getElementById('m-goals-them').value = ''; document.getElementById('m-mvp').value = ''; document.getElementById('m-captain').value = ''; document.getElementById('m-opp-shirt').value = '#ff0000'; document.getElementById('m-opp-shorts').value = '#ff0000'; document.getElementById('m-opp-socks').value = '#ff0000'; document.getElementById('m-opp-gk').value = '#00ff00'; document.getElementById('m-kit').value = 'white_blue'; document.getElementById('m-modality').value = 'f11';
 window.currentLineup = []; window.currentEvents = [];
@@ -1271,6 +1416,7 @@ window.toggleScoreFields(); window.renderCallupList(); window.updateFormationOpt
 };
 window.editMatch = function(id) {
 const m = window.matches.find(x => x.id === id); if(!m) return;
+window._currentViewingMatchId = m.id;   
 document.getElementById('m-id').value = m.id; document.getElementById('m-opponent').value = m.opponent; document.getElementById('m-date').value = m.date; if (document.getElementById('m-time')) document.getElementById('m-time').value = m.time || ''; document.getElementById('m-location').value = m.location||''; document.getElementById('m-tournament').value = m.tournament||''; document.getElementById('m-modality').value = m.modality||'f11'; document.getElementById('m-season').value = m.season||''; document.getElementById('m-matchday').value = m.matchday||''; document.getElementById('m-status').value = m.status; document.getElementById('m-kit').value = m.kit||'white_blue'; document.getElementById('m-opp-shirt').value = m.oppColor||'#ff0000'; document.getElementById('m-opp-shorts').value = m.oppShorts||m.oppColor||'#ff0000'; document.getElementById('m-opp-socks').value = m.oppSocks||m.oppColor||'#ff0000'; document.getElementById('m-opp-gk').value = m.oppGk||'#00ff00'; document.getElementById('m-notes').value = m.notes||'';if(m.status === 'finished') { document.getElementById('m-goals-us').value = m.goalsUs; document.getElementById('m-goals-them').value = m.goalsThem; } else { document.getElementById('m-goals-us').value = ''; document.getElementById('m-goals-them').value = ''; }
 window.currentLineup = JSON.parse(JSON.stringify(m.lineup || [])); window.currentEvents = m.events ? JSON.parse(JSON.stringify(m.events)) : [];
 document.getElementById('match-form-title').innerHTML = '<i class="fas fa-edit text-brand-500 mr-2"></i>Editar Partido';
