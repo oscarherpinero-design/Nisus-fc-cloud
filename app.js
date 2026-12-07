@@ -6539,6 +6539,118 @@ window.initMotionAndSkeleton = function() {
         setTimeout(window.hideInitialSkeleton, 3500);
     }
 };
+window.updateGlassNavActive = function(sectionId) {
+    const bottomNav = document.querySelector('.nisus-glass-bottom-nav');
+    if (!bottomNav) return;
+
+    // Mapear vistas de detalle a su pestaña principal
+    const sectionMap = {
+        playerProfile: 'players',
+        'player-profile': 'players',
+        playerForm: 'players',
+        matchForm: 'matches'
+    };
+    const targetSec = sectionMap[sectionId] || sectionId || 'dashboard';
+
+    bottomNav.querySelectorAll('button[onclick*="showSection("], a[onclick*="showSection("]').forEach(btn => {
+        const attr = btn.getAttribute('onclick') || '';
+        const m = attr.match(/showSection\(\s*['"]([^'"]+)['"]\s*\)/);
+        const isActive = m && m[1] === targetSec;
+        btn.classList.toggle('nisus-nav-active', !!isActive);
+    });
+};
+
+window.initGlassNavigation = function() {
+    if (window._nisusGlassNavReady) return;
+    window._nisusGlassNavReady = true;
+
+    // 1. Estilos Glassmorphism e indicador activo
+    if (!document.getElementById('nisus-glass-nav-css')) {
+        const style = document.createElement('style');
+        style.id = 'nisus-glass-nav-css';
+        style.textContent = `
+            .nisus-glass-header {
+                background-color: rgba(15, 39, 64, 0.84) !important;
+                backdrop-filter: blur(14px) saturate(165%) !important;
+                -webkit-backdrop-filter: blur(14px) saturate(165%) !important;
+                border-bottom: 1px solid rgba(255, 255, 255, 0.12) !important;
+                box-shadow: 0 8px 24px -16px rgba(2, 6, 23, 0.55) !important;
+                transition: background-color 0.2s ease, box-shadow 0.2s ease;
+            }
+            .dark .nisus-glass-header {
+                background-color: rgba(10, 18, 34, 0.82) !important;
+                border-bottom-color: rgba(148, 163, 184, 0.14) !important;
+            }
+            .nisus-glass-bottom-nav {
+                background-color: rgba(255, 255, 255, 0.82) !important;
+                backdrop-filter: blur(16px) saturate(180%) !important;
+                -webkit-backdrop-filter: blur(16px) saturate(180%) !important;
+                border-top: 1px solid rgba(148, 163, 184, 0.22) !important;
+                box-shadow: 0 -8px 24px -16px rgba(15, 23, 42, 0.22) !important;
+            }
+            .dark .nisus-glass-bottom-nav {
+                background-color: rgba(15, 23, 42, 0.84) !important;
+                border-top-color: rgba(148, 163, 184, 0.14) !important;
+                box-shadow: 0 -8px 24px -14px rgba(0, 0, 0, 0.65) !important;
+            }
+            .nisus-glass-bottom-nav button,
+            .nisus-glass-bottom-nav a {
+                position: relative;
+                border-radius: 0.85rem;
+                transition: background-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
+            }
+            .nisus-glass-bottom-nav .nisus-nav-active {
+                background-color: rgba(2, 132, 199, 0.12) !important;
+                color: #0284c7 !important;
+            }
+            .dark .nisus-glass-bottom-nav .nisus-nav-active {
+                background-color: rgba(56, 189, 248, 0.16) !important;
+                color: #38bdf8 !important;
+            }
+            .nisus-glass-bottom-nav .nisus-nav-active::before {
+                content: '';
+                position: absolute;
+                top: 2px;
+                left: 50%;
+                transform: translateX(-50%);
+                width: 24px;
+                height: 3px;
+                border-radius: 9999px;
+                background: currentColor;
+            }
+            .nisus-glass-bottom-nav .nisus-nav-active i {
+                transform: translateY(-1px) scale(1.06);
+                transition: transform 0.2s ease;
+            }
+        `;
+        document.head.appendChild(style);
+    }
+
+    // 2. Detectar barra superior y barra inferior móvil
+    const topBar = document.querySelector('header, nav.sticky.top-0, nav.fixed.top-0');
+    if (topBar) topBar.classList.add('nisus-glass-header');
+
+    const bottomCandidates = Array.from(document.querySelectorAll('nav, div')).filter(el => {
+        const cls = el.className || '';
+        return typeof cls === 'string' && cls.includes('fixed') && cls.includes('bottom-0') && el.querySelector('[onclick*="showSection("]');
+    });
+    bottomCandidates.forEach(nav => nav.classList.add('nisus-glass-bottom-nav'));
+
+    // 3. Sincronizar indicador activo al cambiar de pestaña
+    if (typeof window.showSection === 'function' && !window.showSection._glassNavWrapped) {
+        const origShow = window.showSection;
+        const wrappedShow = function(sectionId) {
+            const res = origShow.apply(this, arguments);
+            window.updateGlassNavActive(sectionId);
+            return res;
+        };
+        wrappedShow._glassNavWrapped = true;
+        window.showSection = wrappedShow;
+    }
+
+    const visibleSec = Array.from(document.querySelectorAll('section[id]')).find(s => !s.classList.contains('hidden'));
+    window.updateGlassNavActive(visibleSec ? visibleSec.id : 'dashboard');
+};
 window.initApp = async function() {
 if (typeof window.initMotionAndSkeleton === 'function') window.initMotionAndSkeleton();
 if(window.appInitialized) return; window.appInitialized = true;
@@ -6550,7 +6662,8 @@ if (typeof window.setupKeyboardShortcuts === 'function') window.setupKeyboardSho
 if (typeof window.initGlobalSearch === 'function') window.initGlobalSearch();
 if (typeof window.initScrollUX === 'function') window.initScrollUX();
 if (typeof window.initSquadVisualCards === 'function') window.initSquadVisualCards();
-if (typeof window.initMatchVisualCards === 'function') window.initMatchVisualCards();    
+if (typeof window.initMatchVisualCards === 'function') window.initMatchVisualCards();
+if (typeof window.initGlassNavigation === 'function') window.initGlassNavigation();    
 document.addEventListener('mousemove', window.dragMove);
 document.addEventListener('mouseup', window.dragEnd);
 const p = document.getElementById('tactical-pitch');
