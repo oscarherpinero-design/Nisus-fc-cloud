@@ -6287,6 +6287,113 @@ window.initSquadVisualCards = function() {
 
     requestAnimationFrame(window.enhanceSquadCards);
 };
+window.enhanceMatchCards = function() {
+    const sec = document.getElementById('matches');
+    if (!sec) return;
+
+    const mMap = new Map();
+    (window.matches || []).forEach(m => { if (m && m.id) mMap.set(m.id, m); });
+
+    sec.querySelectorAll('.grid > div').forEach(card => {
+        const detailBtn = card.querySelector('[onclick*="editMatch("]');
+        if (!detailBtn) return;
+
+        const attr = detailBtn.getAttribute('onclick') || '';
+        const matchIdRes = attr.match(/editMatch\(\s*['"]([^'"]+)['"]\s*\)/);
+        if (!matchIdRes) return;
+
+        const m = mMap.get(matchIdRes[1]);
+        if (!m) return;
+
+        const isFin = ['finished', 'forfait', 'archived'].includes(m.status);
+        const us = m.status === 'forfait' ? 3 : (parseInt(m.goalsUs) || 0);
+        const them = m.status === 'forfait' ? 0 : (parseInt(m.goalsThem) || 0);
+
+        let accent = '#0ea5e9'; // Próximo partido
+        if (m.status === 'forfait') accent = '#a855f7';
+        else if (isFin) {
+            if (us > them) accent = '#10b981';
+            else if (us < them) accent = '#ef4444';
+            else accent = '#f59e0b';
+        }
+
+        card.classList.add('nisus-match-pro-card');
+        card.style.setProperty('--match-accent', accent);
+
+        // Detectar la caja interna del marcador (la que contiene los escudos/uniformes SVG)
+        const svgEl = card.querySelector('svg');
+        const scoreBox = svgEl ? svgEl.closest('.rounded-xl, .rounded-2xl') : null;
+        if (scoreBox && scoreBox !== card && !scoreBox.dataset.proBound) {
+            scoreBox.dataset.proBound = '1';
+            scoreBox.classList.add('nisus-match-scoreboard');
+            scoreBox.title = 'Ver detalles y pizarra del partido';
+            scoreBox.addEventListener('click', (e) => {
+                if (e.target.closest('a, button')) return;
+                window.editMatch(m.id);
+            });
+        }
+    });
+};
+
+window.initMatchVisualCards = function() {
+    if (window._nisusMatchVisualReady) return;
+    window._nisusMatchVisualReady = true;
+
+    const oldCss = document.getElementById('nisus-match-visual-css');
+    if (oldCss) oldCss.remove();
+
+    const style = document.createElement('style');
+    style.id = 'nisus-match-visual-css';
+    style.textContent = `
+        .nisus-match-pro-card {
+            transition: transform 0.2s ease, box-shadow 0.22s ease, border-color 0.2s ease !important;
+        }
+        .nisus-match-pro-card:hover {
+            transform: translateY(-3px);
+            border-color: color-mix(in srgb, var(--match-accent, #0ea5e9) 45%, transparent) !important;
+            box-shadow: 0 14px 28px -14px color-mix(in srgb, var(--match-accent, #0ea5e9) 42%, rgba(15, 23, 42, 0.25)) !important;
+        }
+        .dark .nisus-match-pro-card:hover {
+            box-shadow: 0 14px 30px -12px color-mix(in srgb, var(--match-accent, #0ea5e9) 35%, rgba(0, 0, 0, 0.7)) !important;
+        }
+        .nisus-match-scoreboard {
+            cursor: pointer;
+            font-variant-numeric: tabular-nums;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+            transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.18s ease;
+        }
+        .dark .nisus-match-scoreboard {
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+        }
+        .nisus-match-pro-card:hover .nisus-match-scoreboard {
+            border-color: color-mix(in srgb, var(--match-accent, #0ea5e9) 35%, transparent);
+        }
+    `;
+    document.head.appendChild(style);
+
+    if (typeof window.renderMatches === 'function' && !window.renderMatches._proVisualWrapped) {
+        const origRenderMatches = window.renderMatches;
+        const wrapped = function() {
+            const res = origRenderMatches.apply(this, arguments);
+            requestAnimationFrame(window.enhanceMatchCards);
+            return res;
+        };
+        wrapped._proVisualWrapped = true;
+        window.renderMatches = wrapped;
+    }
+
+    const sec = document.getElementById('matches');
+    if (sec && typeof MutationObserver !== 'undefined') {
+        let rafId = null;
+        const obs = new MutationObserver(() => {
+            if (rafId) cancelAnimationFrame(rafId);
+            rafId = requestAnimationFrame(window.enhanceMatchCards);
+        });
+        obs.observe(sec, { childList: true, subtree: true });
+    }
+
+    requestAnimationFrame(window.enhanceMatchCards);
+};
 window.initApp = async function() {
 if(window.appInitialized) return; window.appInitialized = true;
 if (typeof loadInitialData === 'function') await loadInitialData();
@@ -6296,7 +6403,8 @@ if (typeof window.updateAdminUI === 'function') window.updateAdminUI();
 if (typeof window.setupKeyboardShortcuts === 'function') window.setupKeyboardShortcuts();
 if (typeof window.initGlobalSearch === 'function') window.initGlobalSearch();
 if (typeof window.initScrollUX === 'function') window.initScrollUX();
-if (typeof window.initSquadVisualCards === 'function') window.initSquadVisualCards();    
+if (typeof window.initSquadVisualCards === 'function') window.initSquadVisualCards();
+if (typeof window.initMatchVisualCards === 'function') window.initMatchVisualCards();    
 document.addEventListener('mousemove', window.dragMove);
 document.addEventListener('mouseup', window.dragEnd);
 const p = document.getElementById('tactical-pitch');
