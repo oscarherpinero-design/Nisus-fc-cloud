@@ -3103,7 +3103,78 @@ window.renderFinancesSolvencyBar = function() {
             <div class="text-slate-600 dark:text-slate-300">Por cobrar: <span class="font-black text-slate-900 dark:text-white">$${porCobrar.toFixed(2)}</span>${bsTxt}</div>
         </div>`;
 };
+window.toggleDebtorBreakdown = function(playerId) {
+    if (window.isAdmin) {
+        if (typeof window.openPlayerFinancialReport === 'function') window.openPlayerFinancialReport(playerId);
+        return;
+    }
 
+    const panel = document.getElementById(`debtor-detail-${playerId}`);
+    const icon = document.getElementById(`debtor-chevron-${playerId}`);
+    if (!panel) return;
+
+    const isOpening = panel.classList.contains('hidden');
+
+    // Cerrar otros desplegables abiertos para mantener la lista limpia
+    document.querySelectorAll('[id^="debtor-detail-"]').forEach(el => {
+        if (el !== panel) el.classList.add('hidden');
+    });
+    document.querySelectorAll('[id^="debtor-chevron-"]').forEach(el => {
+        if (el !== icon) el.classList.remove('rotate-180');
+    });
+
+    if (!isOpening) {
+        panel.classList.add('hidden');
+        if (icon) icon.classList.remove('rotate-180');
+        return;
+    }
+
+    const debtFilter = document.getElementById('debt-filter') ? document.getElementById('debt-filter').value : 'all';
+    const debtData = window.getPlayerDebts(playerId);
+    const items = debtFilter === 'all'
+        ? debtData.debts
+        : debtData.debts.filter(d => window.matchesDebtFilter(d, debtFilter));
+
+    const rate = window.currentExchangeRate || 0;
+    const rowsHtml = items.map(d => {
+        const dStr = (d.date && d.date.includes('-'))
+            ? new Date(d.date + 'T12:00:00').toLocaleDateString('es-ES', { day: '2-digit', month: 'short' })
+            : 'Pendiente';
+        const bsTxt = rate ? ` · ≈ ${(d.amount * rate).toFixed(2)} Bs` : '';
+        const safeDebtId = String(d.id || '').replace(/'/g, "\\'");
+        return `
+            <div class="flex items-center justify-between gap-2 py-2 border-b border-slate-200/70 dark:border-slate-700/60 last:border-0">
+                <div class="min-w-0">
+                    <p class="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">${d.desc}</p>
+                    <p class="text-[10px] font-medium text-slate-400">${dStr}${bsTxt}</p>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <span class="text-xs font-black text-red-600 dark:text-red-400">$${d.amount.toFixed(2)}</span>
+                    <button type="button" onclick="event.stopPropagation(); window.openReportPaymentModal('${playerId}', '${safeDebtId}')" class="px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500 hover:text-white text-emerald-700 dark:text-emerald-300 text-[10px] font-black transition" title="Reportar pago de esta deuda">
+                        <i class="fas fa-paper-plane"></i>
+                    </button>
+                </div>
+            </div>`;
+    }).join('');
+
+    panel.innerHTML = `
+        <div class="px-4 pb-4 pt-1 bg-slate-50/90 dark:bg-slate-900/50 border-t border-slate-100 dark:border-slate-800/80">
+            <div class="divide-y divide-slate-200/70 dark:divide-slate-700/60">
+                ${rowsHtml || '<p class="py-2 text-xs text-slate-400 italic">Sin detalle disponible</p>'}
+            </div>
+            <div class="mt-3 pt-2.5 border-t border-slate-200/70 dark:border-slate-700/60 flex flex-wrap items-center justify-between gap-2">
+                <button type="button" onclick="event.stopPropagation(); window.openPlayerProfile('${playerId}')" class="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-[11px] font-black text-slate-700 dark:text-slate-200 transition flex items-center gap-1.5">
+                    <i class="fas fa-user text-brand-500"></i> Ver Perfil 360
+                </button>
+                <button type="button" onclick="event.stopPropagation(); window.openReportPaymentModal('${playerId}')" class="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-black transition shadow-sm flex items-center gap-1.5">
+                    <i class="fas fa-paper-plane"></i> Reportar Pago
+                </button>
+            </div>
+        </div>`;
+
+    panel.classList.remove('hidden');
+    if (icon) icon.classList.add('rotate-180');
+};
 window.renderFinances = function() {
     window._getFinanceCache();
     if (typeof window.renderFinancesTicker === 'function') window.renderFinancesTicker();
@@ -3158,15 +3229,16 @@ window.renderFinances = function() {
             const ini = validName.charAt(0).toUpperCase();
             const img = p.image ? `<img src="${p.image}" loading="lazy" class="w-10 h-10 rounded-full object-cover shadow-sm">` : `<div class="w-10 h-10 rounded-full bg-brand-100 dark:bg-brand-900/50 text-brand-600 font-black flex items-center justify-center shadow-sm">${ini}</div>`;
             const bsEquivalent = window.currentExchangeRate ? `<span class="text-[9px] text-slate-400 block mt-0.5">≈ ${(totalDebt * window.currentExchangeRate).toFixed(2)} Bs</span>` : '';
-            const rowAction = window.isAdmin ? `onclick="window.openPlayerFinancialReport('${p.id}')" class="flex items-center justify-between p-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition cursor-pointer border-b border-slate-100 dark:border-slate-800 last:border-0"` : `class="flex items-center justify-between p-4 border-b border-slate-100 dark:border-slate-800 last:border-0"`;
-            const adminButtons = window.isAdmin ? `<div class="flex items-center gap-2 mt-1"><button onclick="event.stopPropagation(); window.sendDirectWhatsApp('${p.id}')" class="w-6 h-6 rounded bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400 hover:bg-green-200 dark:hover:bg-green-900/50 flex items-center justify-center transition shadow-sm" title="Enviar recordatorio"><i class="fab fa-whatsapp"></i></button><span class="text-[9px] text-brand-600 dark:text-brand-400 font-bold uppercase cursor-pointer px-2 py-1 bg-brand-50 rounded" onclick="event.stopPropagation(); window.openPaySpecific('${p.id}')">💰 Pagar</span></div>` : ``;
+           const adminButtons = window.isAdmin
+                ? `<div class="flex items-center gap-2 mt-1"><button onclick="event.stopPropagation(); window.sendDirectWhatsApp('${p.id}')" class="w-6 h-6 rounded bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400 hover:bg-green-200 dark:hover:bg-green-900/50 flex items-center justify-center transition shadow-sm" title="Enviar recordatorio"><i class="fab fa-whatsapp"></i></button><span class="text-[9px] text-brand-600 dark:text-brand-400 font-bold uppercase cursor-pointer px-2 py-1 bg-brand-50 rounded" onclick="event.stopPropagation(); window.openPaySpecific('${p.id}')">💰 Pagar</span></div>`
+                : `<span class="text-[9px] font-bold text-slate-400 flex items-center gap-1 mt-0.5">Ver detalle <i id="debtor-chevron-${p.id}" class="fas fa-chevron-down text-[8px] transition-transform duration-200"></i></span>`;
             const mor = window.getMorosityStatus(p.id);
             const isMora = mor.status === 'mora';
             const statusBadge = isMora
                 ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 mt-1 rounded text-[8px] font-black uppercase tracking-widest border bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 border-red-200 dark:border-red-800 shadow-sm"><i class="fas fa-exclamation-triangle"></i> EN MORA</span>`
                 : `<span class="inline-flex items-center gap-1 px-2 py-0.5 mt-1 rounded text-[8px] font-black uppercase tracking-widest border bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800 shadow-sm"><i class="fas fa-clock"></i> EN PLAZO</span>`;
             const amtColor = isMora ? 'text-red-500' : 'text-amber-500';
-            rows.push(`<li ${rowAction}><div class="flex items-center gap-3 w-[60%]">${img}<div class="min-w-0"><p class="font-bold text-sm text-slate-800 dark:text-slate-200 truncate">${validName}</p>${statusBadge}</div></div><div class="text-right shrink-0 flex flex-col items-end gap-1"><p class="font-black text-lg leading-none ${amtColor}">$${totalDebt.toFixed(2)}</p>${bsEquivalent}${adminButtons}</div></li>`);
+            rows.push(`<li class="border-b border-slate-100 dark:border-slate-800 last:border-0"><div onclick="window.toggleDebtorBreakdown('${p.id}')" class="flex items-center justify-between p-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition cursor-pointer"><div class="flex items-center gap-3 w-[60%]">${img}<div class="min-w-0"><p class="font-bold text-sm text-slate-800 dark:text-slate-200 truncate">${validName}</p>${statusBadge}</div></div><div class="text-right shrink-0 flex flex-col items-end gap-1"><p class="font-black text-lg leading-none ${amtColor}">$${totalDebt.toFixed(2)}</p>${bsEquivalent}${adminButtons}</div></div>${window.isAdmin ? '' : `<div id="debtor-detail-${p.id}" class="hidden"></div>`}</li>`);
         }
         debtorsList.innerHTML = rows.length > 0 ? rows.join('') : '<li class="p-6 text-center text-sm text-slate-500 font-medium">No hay deudas en esta categoría</li>';
     }
