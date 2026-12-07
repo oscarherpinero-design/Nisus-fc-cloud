@@ -6806,6 +6806,150 @@ window.initEmptyStates = function() {
 
     schedule();
 };
+window._currentProfilePlayerId = null;
+
+window.getProfileNavSequence = function(currentId) {
+    const ids = [];
+    const seen = new Set();
+
+    // 1. Si Plantilla ya renderizó tarjetas, respetar exactamente el orden/filtro visible
+    const squadSec = document.getElementById('players');
+    if (squadSec) {
+        squadSec.querySelectorAll('[onclick*="openPlayerProfile("]').forEach(el => {
+            const attr = el.getAttribute('onclick') || '';
+            const m = attr.match(/openPlayerProfile\(\s*['"]([^'"]+)['"]\s*\)/);
+            if (m && m[1] && !seen.has(m[1])) {
+                seen.add(m[1]);
+                ids.push(m[1]);
+            }
+        });
+    }
+
+    // 2. Respaldo si se abrió el perfil desde otra sección sin pasar por Plantilla
+    if (!ids.length || (currentId && !seen.has(currentId))) {
+        const fallback = (window.players || [])
+            .filter(p => p && p.id && p.status !== 'inactive')
+            .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+        fallback.forEach(p => {
+            if (!seen.has(p.id)) {
+                seen.add(p.id);
+                ids.push(p.id);
+            }
+        });
+    }
+
+    if (currentId && !seen.has(currentId)) ids.unshift(currentId);
+    return ids;
+};
+
+window.navigateProfileStep = function(delta) {
+    const curId = window._currentProfilePlayerId;
+    if (!curId) return;
+
+    const seq = window.getProfileNavSequence(curId);
+    if (seq.length <= 1) return;
+
+    const idx = seq.indexOf(curId);
+    if (idx === -1) return;
+
+    const nextIdx = (idx + delta + seq.length) % seq.length;
+    const nextId = seq[nextIdx];
+    if (nextId && typeof window.openPlayerProfile === 'function') {
+        window.openPlayerProfile(nextId);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+};
+
+window.renderProfileNavBar = function(playerId) {
+    const sec = document.getElementById('playerProfile') || document.getElementById('player-profile');
+    if (!sec) return;
+
+    let bar = document.getElementById('nisus-profile-nav-bar');
+    const seq = window.getProfileNavSequence(playerId);
+
+    if (seq.length <= 1) {
+        if (bar) bar.classList.add('hidden');
+        return;
+    }
+
+    if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'nisus-profile-nav-bar';
+        bar.className = 'flex items-center justify-between gap-2 mb-4 px-2 py-2 rounded-2xl bg-white/90 dark:bg-darkcard/90 border border-slate-200 dark:border-slate-800 shadow-sm';
+        const firstBlock = sec.firstElementChild;
+        if (firstBlock && firstBlock.querySelector('button[onclick*="showSection("]')) {
+            firstBlock.insertAdjacentElement('afterend', bar);
+        } else {
+            sec.prepend(bar);
+        }
+    }
+    bar.classList.remove('hidden');
+
+    const idx = Math.max(0, seq.indexOf(playerId));
+    const prevId = seq[(idx - 1 + seq.length) % seq.length];
+    const nextId = seq[(idx + 1) % seq.length];
+
+    const pMap = new Map();
+    (window.players || []).forEach(p => { if (p && p.id) pMap.set(p.id, p); });
+
+    const shortName = (p) => {
+        if (!p || !p.name) return '';
+        const parts = String(p.name).trim().split(/\s+/);
+        return parts.length > 1 ? `${parts[0]} ${parts[1][0]}.` : parts[0];
+    };
+
+    const prevName = shortName(pMap.get(prevId));
+    const nextName = shortName(pMap.get(nextId));
+
+    bar.innerHTML = `
+        <button type="button" onclick="window.navigateProfileStep(-1)" class="flex items-center gap-2 px-3 py-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-black transition active:scale-95 min-w-0" title="Jugador anterior (←)">
+            <i class="fas fa-chevron-left text-brand-500 text-[11px] shrink-0"></i>
+            <span class="truncate max-w-[110px] sm:max-w-[160px]">${prevName || 'Anterior'}</span>
+        </button>
+
+        <span class="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-[10px] font-black text-slate-500 dark:text-slate-400 tracking-wider shrink-0 tabular-nums">
+            ${idx + 1} / ${seq.length}
+        </span>
+
+        <button type="button" onclick="window.navigateProfileStep(1)" class="flex items-center justify-end gap-2 px-3 py-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-black transition active:scale-95 min-w-0" title="Siguiente jugador (→)">
+            <span class="truncate max-w-[110px] sm:max-w-[160px]">${nextName || 'Siguiente'}</span>
+            <i class="fas fa-chevron-right text-brand-500 text-[11px] shrink-0"></i>
+        </button>
+    `;
+};
+
+window.initProfileNavigation = function() {
+    if (window._nisusProfileNavReady) return;
+    window._nisusProfileNavReady = true;
+
+    if (typeof window.openPlayerProfile === 'function' && !window.openPlayerProfile._navWrapped) {
+        const origOpen = window.openPlayerProfile;
+        const wrappedOpen = function(playerId) {
+            window._currentProfilePlayerId = playerId;
+            const res = origOpen.apply(this, arguments);
+            requestAnimationFrame(() => window.renderProfileNavBar(playerId));
+            return res;
+        };
+        wrappedOpen._navWrapped = true;
+        window.openPlayerProfile = wrappedOpen;
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        const tag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
+        if (['input', 'textarea', 'select'].includes(tag) || document.activeElement?.isContentEditable) return;
+
+        const sec = document.getElementById('playerProfile') || document.getElementById('player-profile');
+        if (!sec || sec.classList.contains('hidden')) return;
+
+        // No navegar si hay algún modal visible encima
+        const openModal = document.querySelector('[id^="modal-"]:not(.hidden), #nisus-global-search:not(.hidden)');
+        if (openModal) return;
+
+        e.preventDefault();
+        window.navigateProfileStep(e.key === 'ArrowRight' ? 1 : -1);
+    });
+};
 window.initApp = async function() {
 if (typeof window.initMotionAndSkeleton === 'function') window.initMotionAndSkeleton();
 if(window.appInitialized) return; window.appInitialized = true;
@@ -6819,7 +6963,8 @@ if (typeof window.initScrollUX === 'function') window.initScrollUX();
 if (typeof window.initSquadVisualCards === 'function') window.initSquadVisualCards();
 if (typeof window.initMatchVisualCards === 'function') window.initMatchVisualCards();
 if (typeof window.initGlassNavigation === 'function') window.initGlassNavigation();
-if (typeof window.initEmptyStates === 'function') window.initEmptyStates();    
+if (typeof window.initEmptyStates === 'function') window.initEmptyStates();
+if (typeof window.initProfileNavigation === 'function') window.initProfileNavigation();    
 document.addEventListener('mousemove', window.dragMove);
 document.addEventListener('mouseup', window.dragEnd);
 const p = document.getElementById('tactical-pitch');
