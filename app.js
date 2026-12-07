@@ -6116,6 +6116,80 @@ window.initGlobalSearch = function() {
         }
     });
 };
+window._activeSectionId = 'dashboard';
+window._returnScrollState = null;
+
+window.initScrollUX = function() {
+    if (window._nisusScrollUXReady) return;
+    window._nisusScrollUXReady = true;
+
+    const detailSections = ['playerProfile', 'player-profile', 'playerForm', 'matchForm'];
+
+    // 1. Envolver showSection para recordar y restaurar la posición al volver de un detalle
+    if (typeof window.showSection === 'function' && !window.showSection._scrollWrapped) {
+        const origShowSection = window.showSection;
+        const wrappedShowSection = function(sectionId) {
+            const visibleSec = Array.from(document.querySelectorAll('section[id]'))
+                .find(el => !el.classList.contains('hidden'));
+            const prevSec = visibleSec ? visibleSec.id : window._activeSectionId;
+            const prevY = window.scrollY || document.documentElement.scrollTop || 0;
+
+            if (detailSections.includes(sectionId) && prevSec && !detailSections.includes(prevSec)) {
+                window._returnScrollState = { section: prevSec, scrollY: prevY };
+            } else if (!detailSections.includes(sectionId) && window._returnScrollState && sectionId !== window._returnScrollState.section) {
+                window._returnScrollState = null;
+            }
+
+            const result = origShowSection.apply(this, arguments);
+            window._activeSectionId = sectionId;
+
+            if (window._returnScrollState && sectionId === window._returnScrollState.section) {
+                const targetY = window._returnScrollState.scrollY;
+                window._returnScrollState = null;
+                requestAnimationFrame(() => {
+                    setTimeout(() => window.scrollTo(0, targetY), 50);
+                });
+            }
+
+            if (typeof window._updateBackToTopBtn === 'function') {
+                setTimeout(window._updateBackToTopBtn, 80);
+            }
+            return result;
+        };
+        wrappedShowSection._scrollWrapped = true;
+        window.showSection = wrappedShowSection;
+    }
+
+    // 2. Crear botón flotante "Subir"
+    let btn = document.getElementById('nisus-back-to-top');
+    if (!btn) {
+        btn = document.createElement('button');
+        btn.id = 'nisus-back-to-top';
+        btn.type = 'button';
+        btn.title = 'Volver arriba';
+        btn.setAttribute('aria-label', 'Volver arriba');
+        btn.onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
+        btn.className = 'fixed bottom-24 sm:bottom-7 right-4 sm:right-7 z-40 w-11 h-11 rounded-full bg-brand-600/95 hover:bg-brand-500 text-white shadow-lg border border-white/20 backdrop-blur-md flex items-center justify-center transition-all duration-200 opacity-0 translate-y-3 pointer-events-none active:scale-95';
+        btn.innerHTML = '<i class="fas fa-arrow-up text-sm"></i>';
+        document.body.appendChild(btn);
+    }
+
+    window._updateBackToTopBtn = function() {
+        const b = document.getElementById('nisus-back-to-top');
+        if (!b) return;
+        const y = window.scrollY || document.documentElement.scrollTop || 0;
+        if (y > 380) {
+            b.classList.remove('opacity-0', 'translate-y-3', 'pointer-events-none');
+            b.classList.add('opacity-100', 'translate-y-0');
+        } else {
+            b.classList.add('opacity-0', 'translate-y-3', 'pointer-events-none');
+            b.classList.remove('opacity-100', 'translate-y-0');
+        }
+    };
+
+    window.addEventListener('scroll', window._updateBackToTopBtn, { passive: true });
+    window._updateBackToTopBtn();
+};
 window.initApp = async function() {
 if(window.appInitialized) return; window.appInitialized = true;
 if (typeof loadInitialData === 'function') await loadInitialData();
@@ -6123,7 +6197,8 @@ if (typeof setupRealtimeListeners === 'function') setupRealtimeListeners();
 if (typeof window.setupPWA === 'function') window.setupPWA();
 if (typeof window.updateAdminUI === 'function') window.updateAdminUI();
 if (typeof window.setupKeyboardShortcuts === 'function') window.setupKeyboardShortcuts();
-if (typeof window.initGlobalSearch === 'function') window.initGlobalSearch();    
+if (typeof window.initGlobalSearch === 'function') window.initGlobalSearch();
+if (typeof window.initScrollUX === 'function') window.initScrollUX();    
 document.addEventListener('mousemove', window.dragMove);
 document.addEventListener('mouseup', window.dragEnd);
 const p = document.getElementById('tactical-pitch');
