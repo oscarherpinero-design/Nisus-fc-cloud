@@ -6212,79 +6212,25 @@ window.initScrollUX = function() {
     window.addEventListener('scroll', window._updateBackToTopBtn, { passive: true });
     window._updateBackToTopBtn();
 };
-window.getPositionTheme = function(player) {
-    if (!player) return { color: '#0284c7', label: 'Jugador' };
-    if (player.isStaff) return { color: '#8b5cf6', label: 'Staff' };
-
-    const rawPos = String(
-        player.mainPosition ||
-        (Array.isArray(player.positions) ? player.positions[0] : player.position) ||
-        ''
-    ).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-
-    if (/(por|arq|gk|guardameta|portero)/.test(rawPos)) return { color: '#f59e0b', label: 'Portero' };
-    if (/(def|dfc|dfi|dfd|central|lateral|carrilero|\bli\b|\bld\b|\bcb\b|\blb\b|\brb\b)/.test(rawPos)) return { color: '#0ea5e9', label: 'Defensa' };
-    if (/(med|volante|pivote|interior|enganche|\bmc\b|\bmcd\b|\bmco\b|\bmi\b|\bmd\b|\bcm\b|\bcdm\b|\bcam\b)/.test(rawPos)) return { color: '#10b981', label: 'Mediocampo' };
-    if (/(del|extremo|punta|atacante|ariete|\bdc\b|\bei\b|\bed\b|\bst\b|\bcf\b|\blw\b|\brw\b)/.test(rawPos)) return { color: '#f43f5e', label: 'Delantero' };
-
-    return { color: '#0284c7', label: 'Jugador' };
-};
-
 window.enhanceSquadCards = function() {
     const sec = document.getElementById('players');
     if (!sec) return;
 
-    const triggers = sec.querySelectorAll('[onclick*="openPlayerProfile("]');
-    if (!triggers.length) return;
+    // Limpiar cualquier barra o marca de agua inyectada anteriormente
+    sec.querySelectorAll('.nisus-pos-accent-bar, .nisus-jersey-watermark').forEach(el => el.remove());
 
-    const pMap = new Map();
-    (window.players || []).forEach(p => { if (p && p.id) pMap.set(p.id, p); });
+    // Ubicar la tarjeta externa real (hija directa de cada grilla de posiciones)
+    sec.querySelectorAll('.grid > div').forEach(card => {
+        if (!card.querySelector('[onclick*="openPlayerProfile("]')) return;
+        card.classList.add('nisus-squad-clean-card');
 
-    triggers.forEach(el => {
-        const attr = el.getAttribute('onclick') || '';
-        const match = attr.match(/openPlayerProfile\(\s*['"]([^'"]+)['"]\s*\)/);
-        if (!match) return;
-
-        const player = pMap.get(match[1]);
-        if (!player) return;
-
-        let card = el;
-        if (el.tagName === 'BUTTON' || el.tagName === 'A') {
-            const parentCard = el.closest('.rounded-2xl, .rounded-3xl, li');
-            if (parentCard && sec.contains(parentCard) && parentCard !== sec) card = parentCard;
-        }
-        if (!card || card === sec) return;
-
-        const theme = window.getPositionTheme(player);
-        const numTxt = player.isStaff ? 'DT' : (player.number !== undefined && player.number !== null && String(player.number).trim() !== '' ? String(player.number).trim() : '');
-        const styleKey = `${player.id}|${theme.color}|${numTxt}`;
-
-        if (card.dataset.proSquadStyled === styleKey) return;
-        card.dataset.proSquadStyled = styleKey;
-
-        card.classList.add('nisus-squad-pro-card');
-        card.style.setProperty('--pos-accent', theme.color);
-
-        let accent = card.querySelector('.nisus-pos-accent-bar');
-        if (!accent) {
-            accent = document.createElement('span');
-            accent.className = 'nisus-pos-accent-bar';
-            accent.setAttribute('aria-hidden', 'true');
-            card.prepend(accent);
-        }
-
-        let wm = card.querySelector('.nisus-jersey-watermark');
-        if (numTxt) {
-            if (!wm) {
-                wm = document.createElement('span');
-                wm.className = 'nisus-jersey-watermark font-sport';
-                wm.setAttribute('aria-hidden', 'true');
-                card.appendChild(wm);
+        // Suavizar el #dorsal de fondo existente para que no compita con nombres largos
+        card.querySelectorAll('span, div').forEach(el => {
+            const txt = (el.textContent || '').trim();
+            if (/^#(\d+|-|DT)$/.test(txt) && el.classList.contains('absolute')) {
+                el.classList.add('nisus-soft-watermark');
             }
-            wm.textContent = numTxt;
-        } else if (wm) {
-            wm.remove();
-        }
+        });
     });
 };
 
@@ -6292,50 +6238,31 @@ window.initSquadVisualCards = function() {
     if (window._nisusSquadVisualReady) return;
     window._nisusSquadVisualReady = true;
 
-    if (!document.getElementById('nisus-squad-visual-css')) {
-        const style = document.createElement('style');
-        style.id = 'nisus-squad-visual-css';
-        style.textContent = `
-            .nisus-squad-pro-card {
-                position: relative !important;
-                overflow: hidden !important;
-                transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
-            }
-            .nisus-squad-pro-card:hover {
-                transform: translateY(-2px);
-                box-shadow: 0 10px 24px -10px color-mix(in srgb, var(--pos-accent, #0284c7) 40%, transparent) !important;
-            }
-            .nisus-pos-accent-bar {
-                position: absolute;
-                top: 0;
-                bottom: 0;
-                left: 0;
-                width: 4px;
-                background: var(--pos-accent, #0284c7);
-                pointer-events: none;
-                z-index: 2;
-            }
-            .nisus-jersey-watermark {
-                position: absolute;
-                right: 10px;
-                bottom: -10px;
-                font-size: 4.5rem;
-                line-height: 0.9;
-                font-weight: 900;
-                font-style: italic;
-                color: var(--pos-accent, #0284c7);
-                opacity: 0.09;
-                pointer-events: none;
-                user-select: none;
-                z-index: 0;
-                letter-spacing: -0.04em;
-            }
-            .dark .nisus-jersey-watermark {
-                opacity: 0.14;
-            }
-        `;
-        document.head.appendChild(style);
-    }
+    const oldCss = document.getElementById('nisus-squad-visual-css');
+    if (oldCss) oldCss.remove();
+
+    const style = document.createElement('style');
+    style.id = 'nisus-squad-visual-css';
+    style.textContent = `
+        .nisus-squad-clean-card {
+            transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease !important;
+        }
+        .nisus-squad-clean-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 24px -12px rgba(15, 23, 42, 0.18) !important;
+        }
+        .dark .nisus-squad-clean-card:hover {
+            box-shadow: 0 12px 24px -12px rgba(0, 0, 0, 0.55) !important;
+        }
+        .nisus-soft-watermark {
+            opacity: 0.32 !important;
+            pointer-events: none;
+        }
+        .dark .nisus-soft-watermark {
+            opacity: 0.18 !important;
+        }
+    `;
+    document.head.appendChild(style);
 
     if (typeof window.renderPlayers === 'function' && !window.renderPlayers._proVisualWrapped) {
         const origRenderPlayers = window.renderPlayers;
