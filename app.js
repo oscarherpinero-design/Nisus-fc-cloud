@@ -6394,7 +6394,153 @@ window.initMatchVisualCards = function() {
 
     requestAnimationFrame(window.enhanceMatchCards);
 };
+window.hideInitialSkeleton = function() {
+    const dash = document.getElementById('dashboard');
+    const skel = document.getElementById('nisus-initial-skeleton');
+    if (dash) dash.classList.remove('nisus-loading');
+    if (!skel) return;
+
+    skel.style.opacity = '0';
+    setTimeout(() => {
+        if (skel && skel.parentNode) skel.remove();
+        if (dash && !dash.classList.contains('hidden')) {
+            dash.classList.remove('nisus-tab-enter');
+            void dash.offsetWidth;
+            dash.classList.add('nisus-tab-enter');
+        }
+    }, 180);
+};
+
+window.initMotionAndSkeleton = function() {
+    if (window._nisusMotionReady) return;
+    window._nisusMotionReady = true;
+
+    // 1. Estilos de transiciones y efecto shimmer del Skeleton
+    if (!document.getElementById('nisus-motion-css')) {
+        const style = document.createElement('style');
+        style.id = 'nisus-motion-css';
+        style.textContent = `
+            @keyframes nisusTabFadeUp {
+                from { opacity: 0; transform: translateY(8px); }
+                to { opacity: 1; transform: translateY(0); }
+            }
+            .nisus-tab-enter {
+                animation: nisusTabFadeUp 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+            }
+            @media (prefers-reduced-motion: reduce) {
+                .nisus-tab-enter { animation: none !important; }
+                .nisus-shimmer::after { animation: none !important; }
+            }
+            #dashboard.nisus-loading > :not(#nisus-initial-skeleton) {
+                display: none !important;
+            }
+            .nisus-shimmer {
+                position: relative;
+                overflow: hidden;
+            }
+            .nisus-shimmer::after {
+                content: '';
+                position: absolute;
+                inset: 0;
+                transform: translateX(-100%);
+                background: linear-gradient(90deg, transparent, rgba(255,255,255,0.45), transparent);
+                animation: nisusShimmerMove 1.35s infinite;
+            }
+            .dark .nisus-shimmer::after {
+                background: linear-gradient(90deg, transparent, rgba(255,255,255,0.08), transparent);
+            }
+            @keyframes nisusShimmerMove {
+                100% { transform: translateX(100%); }
+            }
+        `;
+        document.head.appendChild(style);
+    }
+
+    // 2. Transición suave al cambiar de pestaña
+    if (typeof window.showSection === 'function' && !window.showSection._transitionWrapped) {
+        const origShow = window.showSection;
+        const wrappedShow = function(sectionId) {
+            if (sectionId !== 'dashboard') window.hideInitialSkeleton();
+            const res = origShow.apply(this, arguments);
+            const target = document.getElementById(sectionId);
+            if (target && !target.classList.contains('hidden')) {
+                target.classList.remove('nisus-tab-enter');
+                void target.offsetWidth;
+                target.classList.add('nisus-tab-enter');
+                clearTimeout(target._tabAnimTimer);
+                target._tabAnimTimer = setTimeout(() => target.classList.remove('nisus-tab-enter'), 260);
+            }
+            return res;
+        };
+        wrappedShow._transitionWrapped = true;
+        window.showSection = wrappedShow;
+    }
+
+    // 3. Mostrar Skeleton inicial en el Inicio mientras cargan los datos
+    const hasData = (window.players && window.players.length > 0) || (window.matches && window.matches.length > 0);
+    const dash = document.getElementById('dashboard');
+    if (dash && !dash.classList.contains('hidden') && !hasData && !document.getElementById('nisus-initial-skeleton')) {
+        const skel = document.createElement('div');
+        skel.id = 'nisus-initial-skeleton';
+        skel.className = 'space-y-4 transition-opacity duration-200';
+        skel.setAttribute('aria-hidden', 'true');
+        skel.innerHTML = `
+            <div class="flex items-center justify-between pt-1">
+                <div class="space-y-2">
+                    <div class="h-6 w-36 rounded-lg bg-slate-200/80 dark:bg-slate-800 nisus-shimmer"></div>
+                    <div class="h-3.5 w-48 rounded-md bg-slate-200/70 dark:bg-slate-800/70 nisus-shimmer"></div>
+                </div>
+                <div class="h-8 w-24 rounded-full bg-slate-200/80 dark:bg-slate-800 nisus-shimmer"></div>
+            </div>
+
+            <div class="rounded-3xl p-6 bg-white/80 dark:bg-darkcard border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-5">
+                <div class="flex items-center justify-between">
+                    <div class="h-5 w-32 rounded-full bg-slate-200/80 dark:bg-slate-800 nisus-shimmer"></div>
+                    <div class="h-4 w-24 rounded-full bg-slate-200/70 dark:bg-slate-800/70 nisus-shimmer"></div>
+                </div>
+                <div class="flex items-center justify-around py-3">
+                    <div class="w-14 h-16 rounded-2xl bg-slate-200/80 dark:bg-slate-800 nisus-shimmer"></div>
+                    <div class="h-10 w-20 rounded-xl bg-slate-200/80 dark:bg-slate-800 nisus-shimmer"></div>
+                    <div class="w-14 h-16 rounded-2xl bg-slate-200/80 dark:bg-slate-800 nisus-shimmer"></div>
+                </div>
+                <div class="h-10 w-full rounded-xl bg-slate-200/70 dark:bg-slate-800/70 nisus-shimmer"></div>
+            </div>
+
+            <div class="flex items-center gap-2 overflow-hidden">
+                <div class="h-9 w-28 rounded-full bg-white/80 dark:bg-darkcard border border-slate-200/70 dark:border-slate-800 nisus-shimmer shrink-0"></div>
+                <div class="h-9 w-32 rounded-full bg-white/80 dark:bg-darkcard border border-slate-200/70 dark:border-slate-800 nisus-shimmer shrink-0"></div>
+                <div class="h-9 w-28 rounded-full bg-white/80 dark:bg-darkcard border border-slate-200/70 dark:border-slate-800 nisus-shimmer shrink-0"></div>
+                <div class="h-9 w-24 rounded-full bg-white/80 dark:bg-darkcard border border-slate-200/70 dark:border-slate-800 nisus-shimmer shrink-0"></div>
+            </div>
+
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div class="h-24 rounded-2xl bg-white/80 dark:bg-darkcard border border-slate-200/70 dark:border-slate-800 nisus-shimmer"></div>
+                <div class="h-24 rounded-2xl bg-white/80 dark:bg-darkcard border border-slate-200/70 dark:border-slate-800 nisus-shimmer"></div>
+                <div class="h-24 rounded-2xl bg-white/80 dark:bg-darkcard border border-slate-200/70 dark:border-slate-800 nisus-shimmer"></div>
+                <div class="h-24 rounded-2xl bg-white/80 dark:bg-darkcard border border-slate-200/70 dark:border-slate-800 nisus-shimmer"></div>
+            </div>
+        `;
+        dash.classList.add('nisus-loading');
+        dash.prepend(skel);
+
+        // Ocultar automáticamente al primer render real del Inicio
+        if (typeof window.updateDashboard === 'function' && !window.updateDashboard._skelWrapped) {
+            const origDash = window.updateDashboard;
+            const wrappedDash = function() {
+                const r = origDash.apply(this, arguments);
+                window.hideInitialSkeleton();
+                return r;
+            };
+            wrappedDash._skelWrapped = true;
+            window.updateDashboard = wrappedDash;
+        }
+
+        // Respaldo de seguridad para nunca quedarse bloqueado si no hay red
+        setTimeout(window.hideInitialSkeleton, 3500);
+    }
+};
 window.initApp = async function() {
+if (typeof window.initMotionAndSkeleton === 'function') window.initMotionAndSkeleton();
 if(window.appInitialized) return; window.appInitialized = true;
 if (typeof loadInitialData === 'function') await loadInitialData();
 if (typeof setupRealtimeListeners === 'function') setupRealtimeListeners();
