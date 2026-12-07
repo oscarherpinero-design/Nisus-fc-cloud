@@ -6807,39 +6807,81 @@ window.initEmptyStates = function() {
     schedule();
 };
 window._currentProfilePlayerId = null;
+window._lastSquadOrderIds = [];
 
-window.getProfileNavSequence = function(currentId) {
+window._getPositionGroupRank = function(p) {
+    if (!p) return 9;
+    if (p.isStaff) return 5;
+    const raw = String(
+        p.mainPosition ||
+        (Array.isArray(p.positions) ? p.positions[0] : p.position) ||
+        ''
+    ).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+    if (/(por|arq|gk|guardameta|portero)/.test(raw)) return 1;
+    if (/(def|dfc|dfi|dfd|central|lateral|carrilero|\bli\b|\bld\b|\bcb\b|\blb\b|\brb\b)/.test(raw)) return 2;
+    if (/(med|volante|pivote|interior|enganche|\bmc\b|\bmcd\b|\bmco\b|\bmi\b|\bmd\b|\bcm\b|\bcdm\b|\bcam\b)/.test(raw)) return 3;
+    if (/(del|extremo|punta|atacante|ariete|\bdc\b|\bei\b|\bed\b|\bst\b|\bcf\b|\blw\b|\brw\b)/.test(raw)) return 4;
+    return 4;
+};
+
+window.captureSquadVisibleOrder = function() {
+    const squadSec = document.getElementById('players');
+    if (!squadSec) return [];
+
     const ids = [];
     const seen = new Set();
 
-    // 1. Si Plantilla ya renderizó tarjetas, respetar exactamente el orden/filtro visible
-    const squadSec = document.getElementById('players');
-    if (squadSec) {
-        squadSec.querySelectorAll('[onclick*="openPlayerProfile("]').forEach(el => {
-            const attr = el.getAttribute('onclick') || '';
-            const m = attr.match(/openPlayerProfile\(\s*['"]([^'"]+)['"]\s*\)/);
-            if (m && m[1] && !seen.has(m[1])) {
-                seen.add(m[1]);
-                ids.push(m[1]);
-            }
-        });
-    }
+    const isHiddenInsideSquad = (el) => {
+        let cur = el;
+        while (cur && cur !== squadSec) {
+            if (cur.classList && cur.classList.contains('hidden')) return true;
+            cur = cur.parentElement;
+        }
+        return false;
+    };
 
-    // 2. Respaldo si se abrió el perfil desde otra sección sin pasar por Plantilla
-    if (!ids.length || (currentId && !seen.has(currentId))) {
-        const fallback = (window.players || [])
-            .filter(p => p && p.id && p.status !== 'inactive')
-            .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-        fallback.forEach(p => {
-            if (!seen.has(p.id)) {
-                seen.add(p.id);
-                ids.push(p.id);
-            }
-        });
-    }
+    squadSec.querySelectorAll('[onclick*="openPlayerProfile("]').forEach(el => {
+        if (isHiddenInsideSquad(el)) return;
+        const attr = el.getAttribute('onclick') || '';
+        const m = attr.match(/openPlayerProfile\(\s*['"]([^'"]+)['"]/);
+        if (m && m[1] && !seen.has(m[1])) {
+            seen.add(m[1]);
+            ids.push(m[1]);
+        }
+    });
 
-    if (currentId && !seen.has(currentId)) ids.unshift(currentId);
+    if (ids.length > 0) window._lastSquadOrderIds = ids;
     return ids;
+};
+
+window.getProfileNavSequence = function(currentId) {
+    // 1. Respetar exactamente el orden visible en Plantilla (por posiciones, filtros o búsqueda)
+    let ids = window.captureSquadVisibleOrder();
+    if (!ids.length && window._lastSquadOrderIds.length) {
+        ids = window._lastSquadOrderIds.slice();
+    }
+
+    if (ids.length > 0 && (!currentId || ids.includes(currentId))) {
+        return ids;
+    }
+
+    // 2. Respaldo ordenado por posiciones (Porteros -> Defensas -> Mediocampo -> Delanteros -> Staff)
+    const fallback = (window.players || [])
+        .filter(p => p && p.id && p.status !== 'inactive')
+        .sort((a, b) => {
+            const ra = window._getPositionGroupRank(a);
+            const rb = window._getPositionGroupRank(b);
+            if (ra !== rb) return ra - rb;
+            const na = parseInt(a.number, 10);
+            const nb = parseInt(b.number, 10);
+            if (!isNaN(na) && !isNaN(nb) && na !== nb) return na - nb;
+            return (a.name || '').localeCompare(b.name || '');
+        })
+        .map(p => p.id);
+
+    if (currentId && !fallback.includes(currentId)) fallback.unshift(currentId);
+    return fallback;
 };
 
 window.navigateProfileStep = function(delta) {
@@ -6925,6 +6967,11 @@ window.initProfileNavigation = function() {
     if (typeof window.openPlayerProfile === 'function' && !window.openPlayerProfile._navWrapped) {
         const origOpen = window.openPlayerProfile;
         const wrappedOpen = function(playerId) {
+            // Capturar el orden visible de Plantilla justo antes de cambiar de sección
+            const squadSec = document.getElementById('players');
+            if (squadSec && !squadSec.classList.contains('hidden')) {
+                window.captureSquadVisibleOrder();
+            }
             window._currentProfilePlayerId = playerId;
             const res = origOpen.apply(this, arguments);
             requestAnimationFrame(() => window.renderProfileNavBar(playerId));
@@ -6942,7 +6989,6 @@ window.initProfileNavigation = function() {
         const sec = document.getElementById('playerProfile') || document.getElementById('player-profile');
         if (!sec || sec.classList.contains('hidden')) return;
 
-        // No navegar si hay algún modal visible encima
         const openModal = document.querySelector('[id^="modal-"]:not(.hidden), #nisus-global-search:not(.hidden)');
         if (openModal) return;
 
