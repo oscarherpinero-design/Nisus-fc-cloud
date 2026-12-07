@@ -6996,6 +6996,117 @@ window.initProfileNavigation = function() {
         window.navigateProfileStep(e.key === 'ArrowRight' ? 1 : -1);
     });
 };
+window._nisusConfirmResolver = null;
+
+window.nisusConfirm = function(input) {
+    const opts = typeof input === 'string' ? { message: input } : (input || {});
+    const message = String(opts.message || '¿Deseas continuar con esta acción?').trim();
+    const isDanger = typeof opts.danger === 'boolean'
+        ? opts.danger
+        : /(elimin|borr|anul|descart|quitar|vaciar|reiniciar|expuls|salir sin guardar)/i.test(message);
+
+    const title = opts.title || (isDanger ? 'Confirmar acción' : '¿Confirmar?');
+    const confirmText = opts.confirmText || (isDanger ? 'Sí, continuar' : 'Confirmar');
+    const cancelText = opts.cancelText || 'Cancelar';
+
+    const escHtml = (str) => String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/\n/g, '<br>');
+
+    // Si hubiera un diálogo previo abierto, cerrarlo como cancelado
+    if (typeof window._nisusConfirmResolver === 'function') {
+        const prev = window._nisusConfirmResolver;
+        window._nisusConfirmResolver = null;
+        prev(false);
+    }
+
+    let modal = document.getElementById('nisus-confirm-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'nisus-confirm-modal';
+        modal.className = 'fixed inset-0 z-[9990] hidden items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm transition-opacity duration-150 opacity-0';
+        modal.setAttribute('role', 'dialog');
+        modal.setAttribute('aria-modal', 'true');
+        modal.innerHTML = `
+            <div id="nisus-confirm-box" class="w-full max-w-sm rounded-3xl bg-white dark:bg-darkcard border border-slate-200 dark:border-slate-800 shadow-2xl p-6 transform scale-95 transition-all duration-150">
+                <div class="flex items-start gap-3.5">
+                    <div id="nisus-confirm-icon-wrap" class="w-11 h-11 rounded-2xl flex items-center justify-center text-lg shrink-0"></div>
+                    <div class="min-w-0 flex-1 pt-0.5">
+                        <h3 id="nisus-confirm-title" class="text-base font-black text-slate-900 dark:text-white leading-snug"></h3>
+                        <p id="nisus-confirm-msg" class="text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 mt-1.5 leading-relaxed"></p>
+                    </div>
+                </div>
+                <div class="mt-6 flex items-center justify-end gap-2.5">
+                    <button type="button" id="nisus-confirm-cancel" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-black transition active:scale-95"></button>
+                    <button type="button" id="nisus-confirm-ok" class="px-4 py-2.5 rounded-xl text-white text-xs font-black shadow-sm transition active:scale-95"></button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+    }
+
+    const box = document.getElementById('nisus-confirm-box');
+    const iconWrap = document.getElementById('nisus-confirm-icon-wrap');
+    const titleEl = document.getElementById('nisus-confirm-title');
+    const msgEl = document.getElementById('nisus-confirm-msg');
+    const cancelBtn = document.getElementById('nisus-confirm-cancel');
+    const okBtn = document.getElementById('nisus-confirm-ok');
+
+    iconWrap.className = `w-11 h-11 rounded-2xl flex items-center justify-center text-lg shrink-0 ${
+        isDanger
+            ? 'bg-red-500/12 text-red-600 dark:text-red-400 border border-red-500/20'
+            : 'bg-brand-500/12 text-brand-600 dark:text-brand-400 border border-brand-500/20'
+    }`;
+    iconWrap.innerHTML = `<i class="fas ${isDanger ? 'fa-exclamation-triangle' : 'fa-question-circle'}"></i>`;
+
+    titleEl.textContent = title;
+    msgEl.innerHTML = escHtml(message);
+    cancelBtn.textContent = cancelText;
+    okBtn.textContent = confirmText;
+    okBtn.className = `px-4 py-2.5 rounded-xl text-white text-xs font-black shadow-sm transition active:scale-95 ${
+        isDanger ? 'bg-red-600 hover:bg-red-700' : 'bg-brand-600 hover:bg-brand-700'
+    }`;
+
+    return new Promise((resolve) => {
+        const close = (result) => {
+            document.removeEventListener('keydown', onKeyDown);
+            modal.onclick = null;
+            cancelBtn.onclick = null;
+            okBtn.onclick = null;
+            window._nisusConfirmResolver = null;
+
+            modal.classList.add('opacity-0');
+            box.classList.add('scale-95');
+            setTimeout(() => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+                resolve(result);
+            }, 150);
+        };
+
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') { e.preventDefault(); close(false); }
+            else if (e.key === 'Enter') { e.preventDefault(); close(true); }
+        };
+
+        window._nisusConfirmResolver = close;
+        cancelBtn.onclick = () => close(false);
+        okBtn.onclick = () => close(true);
+        modal.onclick = (e) => { if (e.target === modal) close(false); };
+        document.addEventListener('keydown', onKeyDown);
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        requestAnimationFrame(() => {
+            modal.classList.remove('opacity-0');
+            box.classList.remove('scale-95');
+            okBtn.focus();
+        });
+    });
+};
 window.initApp = async function() {
 if (typeof window.initMotionAndSkeleton === 'function') window.initMotionAndSkeleton();
 if(window.appInitialized) return; window.appInitialized = true;
