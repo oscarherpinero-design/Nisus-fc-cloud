@@ -4030,6 +4030,7 @@ if (nx) {
 }
     if (typeof window.startNextMatchCountdown === 'function') window.startNextMatchCountdown(nx);
 if (typeof window.renderBirthdayBanner === 'function') window.renderBirthdayBanner();
+if (typeof window.renderDashboardQuickActions === 'function') window.renderDashboardQuickActions();    
 const fin = list.filter(m => ['finished', 'forfait', 'archived'].includes(m.status)).slice(0, 3);
 const rD = document.getElementById('latest-results');
 if (rD) {
@@ -4845,6 +4846,77 @@ window.renderBirthdayBanner = function() {
                 ${cardsHtml}
             </div>
         </div>`;
+};
+window.renderDashboardQuickActions = function() {
+    const dash = document.getElementById('dashboard');
+    if (!dash) return;
+
+    let bar = document.getElementById('dash-quick-actions');
+    if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'dash-quick-actions';
+        bar.className = 'grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 mb-2';
+    }
+
+    const bday = document.getElementById('dash-birthday-banner');
+    const firstChild = dash.firstElementChild;
+    if (bday && bday.parentNode === dash) {
+        if (bday.nextElementSibling !== bar) bday.insertAdjacentElement('afterend', bar);
+    } else if (firstChild && firstChild !== bar && (firstChild.querySelector('#dash-season-label') || firstChild.querySelector('h2'))) {
+        if (firstChild.nextElementSibling !== bar) firstChild.insertAdjacentElement('afterend', bar);
+    } else if (dash.firstElementChild !== bar) {
+        dash.prepend(bar);
+    }
+
+    const today = new Date().toISOString().split('T')[0];
+    const upTrainings = (window.trainings || []).filter(t => t && t.date && t.date >= today).length;
+    const trainSub = upTrainings > 0
+        ? `${upTrainings} ${upTrainings === 1 ? 'programado' : 'programados'}`
+        : 'Ver asistencia';
+
+    const items = [
+        {
+            title: 'Estadísticas',
+            sub: 'Rankings y XI Ideal',
+            icon: 'fa-chart-bar',
+            iconCls: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
+            action: "window.showSection('stats')"
+        },
+        {
+            title: 'Entrenamientos',
+            sub: trainSub,
+            icon: 'fa-running',
+            iconCls: 'bg-purple-500/15 text-purple-600 dark:text-purple-400',
+            action: "window.showSection('attendance')"
+        },
+        {
+            title: 'Reportar Pago',
+            sub: 'Pago Móvil / $',
+            icon: 'fa-paper-plane',
+            iconCls: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
+            action: 'window.openReportPaymentModal()'
+        },
+        {
+            title: 'Utilería',
+            sub: 'Stock del club',
+            icon: 'fa-boxes',
+            iconCls: 'bg-orange-500/15 text-orange-600 dark:text-orange-400',
+            action: "window.showSection('inventory')"
+        }
+    ];
+
+    bar.innerHTML = items.map(it => `
+        <button type="button" onclick="${it.action}" class="group bg-white dark:bg-darkcard hover:bg-slate-50 dark:hover:bg-slate-800/80 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-3.5 shadow-soft dark:shadow-soft-dark transition-all hover:-translate-y-0.5 hover:shadow-md flex items-center gap-3 text-left">
+            <div class="w-10 h-10 rounded-xl ${it.iconCls} flex items-center justify-center text-sm sm:text-base shrink-0 transition-transform group-hover:scale-105">
+                <i class="fas ${it.icon}"></i>
+            </div>
+            <div class="min-w-0 flex-1">
+                <p class="text-xs sm:text-sm font-black text-slate-900 dark:text-white leading-tight truncate">${it.title}</p>
+                <p class="text-[10px] font-bold text-slate-400 truncate mt-0.5">${it.sub}</p>
+            </div>
+            <i class="fas fa-chevron-right text-[10px] text-slate-300 dark:text-slate-600 group-hover:text-brand-500 group-hover:translate-x-0.5 transition shrink-0"></i>
+        </button>
+    `).join('');
 };
 window.checkAutoActivations = async function() {
 if (!window.isAdmin) return; const t = new Date().toISOString().split('T')[0]; const u = [];
