@@ -6996,116 +6996,118 @@ window.initProfileNavigation = function() {
         window.navigateProfileStep(e.key === 'ArrowRight' ? 1 : -1);
     });
 };
-window._nisusConfirmResolver = null;
+window._hasUnsavedChanges = false;
 
-window.nisusConfirm = function(input) {
-    const opts = typeof input === 'string' ? { message: input } : (input || {});
-    const message = String(opts.message || '¿Deseas continuar con esta acción?').trim();
-    const isDanger = typeof opts.danger === 'boolean'
-        ? opts.danger
-        : /(elimin|borr|anul|descart|quitar|vaciar|reiniciar|expuls|salir sin guardar)/i.test(message);
+window.initFormGuardAndNetwork = function() {
+    if (window._nisusFormGuardReady) return;
+    window._nisusFormGuardReady = true;
 
-    const title = opts.title || (isDanger ? 'Confirmar acción' : '¿Confirmar?');
-    const confirmText = opts.confirmText || (isDanger ? 'Sí, continuar' : 'Confirmar');
-    const cancelText = opts.cancelText || 'Cancelar';
+    const formSections = ['playerForm', 'matchForm', 'attendanceForm', 'financesForm', 'inventoryForm'];
+    const formIds = ['player-form', 'match-form', 'attendance-form', 'finances-form', 'inventory-form'];
 
-    const escHtml = (str) => String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/\n/g, '<br>');
+    const markDirty = (e) => {
+        if (!window.isAdmin) return;
+        const target = e && e.target;
+        if (target && target.classList && target.classList.contains('public-filter')) return;
+        window._hasUnsavedChanges = true;
+    };
 
-    // Si hubiera un diálogo previo abierto, cerrarlo como cancelado
-    if (typeof window._nisusConfirmResolver === 'function') {
-        const prev = window._nisusConfirmResolver;
-        window._nisusConfirmResolver = null;
-        prev(false);
-    }
-
-    let modal = document.getElementById('nisus-confirm-modal');
-    if (!modal) {
-        modal = document.createElement('div');
-        modal.id = 'nisus-confirm-modal';
-        modal.className = 'fixed inset-0 z-[9990] hidden items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm transition-opacity duration-150 opacity-0';
-        modal.setAttribute('role', 'dialog');
-        modal.setAttribute('aria-modal', 'true');
-        modal.innerHTML = `
-            <div id="nisus-confirm-box" class="w-full max-w-sm rounded-3xl bg-white dark:bg-darkcard border border-slate-200 dark:border-slate-800 shadow-2xl p-6 transform scale-95 transition-all duration-150">
-                <div class="flex items-start gap-3.5">
-                    <div id="nisus-confirm-icon-wrap" class="w-11 h-11 rounded-2xl flex items-center justify-center text-lg shrink-0"></div>
-                    <div class="min-w-0 flex-1 pt-0.5">
-                        <h3 id="nisus-confirm-title" class="text-base font-black text-slate-900 dark:text-white leading-snug"></h3>
-                        <p id="nisus-confirm-msg" class="text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 mt-1.5 leading-relaxed"></p>
-                    </div>
-                </div>
-                <div class="mt-6 flex items-center justify-end gap-2.5">
-                    <button type="button" id="nisus-confirm-cancel" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-black transition active:scale-95"></button>
-                    <button type="button" id="nisus-confirm-ok" class="px-4 py-2.5 rounded-xl text-white text-xs font-black shadow-sm transition active:scale-95"></button>
-                </div>
-            </div>
-        `;
-        document.body.appendChild(modal);
-    }
-
-    const box = document.getElementById('nisus-confirm-box');
-    const iconWrap = document.getElementById('nisus-confirm-icon-wrap');
-    const titleEl = document.getElementById('nisus-confirm-title');
-    const msgEl = document.getElementById('nisus-confirm-msg');
-    const cancelBtn = document.getElementById('nisus-confirm-cancel');
-    const okBtn = document.getElementById('nisus-confirm-ok');
-
-    iconWrap.className = `w-11 h-11 rounded-2xl flex items-center justify-center text-lg shrink-0 ${
-        isDanger
-            ? 'bg-red-500/12 text-red-600 dark:text-red-400 border border-red-500/20'
-            : 'bg-brand-500/12 text-brand-600 dark:text-brand-400 border border-brand-500/20'
-    }`;
-    iconWrap.innerHTML = `<i class="fas ${isDanger ? 'fa-exclamation-triangle' : 'fa-question-circle'}"></i>`;
-
-    titleEl.textContent = title;
-    msgEl.innerHTML = escHtml(message);
-    cancelBtn.textContent = cancelText;
-    okBtn.textContent = confirmText;
-    okBtn.className = `px-4 py-2.5 rounded-xl text-white text-xs font-black shadow-sm transition active:scale-95 ${
-        isDanger ? 'bg-red-600 hover:bg-red-700' : 'bg-brand-600 hover:bg-brand-700'
-    }`;
-
-    return new Promise((resolve) => {
-        const close = (result) => {
-            document.removeEventListener('keydown', onKeyDown);
-            modal.onclick = null;
-            cancelBtn.onclick = null;
-            okBtn.onclick = null;
-            window._nisusConfirmResolver = null;
-
-            modal.classList.add('opacity-0');
-            box.classList.add('scale-95');
-            setTimeout(() => {
-                modal.classList.add('hidden');
-                modal.classList.remove('flex');
-                resolve(result);
-            }, 150);
-        };
-
-        const onKeyDown = (e) => {
-            if (e.key === 'Escape') { e.preventDefault(); close(false); }
-            else if (e.key === 'Enter') { e.preventDefault(); close(true); }
-        };
-
-        window._nisusConfirmResolver = close;
-        cancelBtn.onclick = () => close(false);
-        okBtn.onclick = () => close(true);
-        modal.onclick = (e) => { if (e.target === modal) close(false); };
-        document.addEventListener('keydown', onKeyDown);
-
-        modal.classList.remove('hidden');
-        modal.classList.add('flex');
-        requestAnimationFrame(() => {
-            modal.classList.remove('opacity-0');
-            box.classList.remove('scale-95');
-            okBtn.focus();
+    // 1. Detectar ediciones reales dentro de los 5 formularios
+    formIds.forEach(fid => {
+        const form = document.getElementById(fid);
+        if (!form) return;
+        form.addEventListener('input', markDirty);
+        form.addEventListener('change', markDirty);
+        form.addEventListener('submit', () => {
+            window._hasUnsavedChanges = false;
         });
     });
+
+    // Detectar cambios táctiles/botones dentro de la Pizarra y Eventos del partido
+    const matchSec = document.getElementById('matchForm');
+    if (matchSec) {
+        matchSec.addEventListener('click', (e) => {
+            if (!window.isAdmin) return;
+            const btn = e.target.closest('button');
+            if (!btn) return;
+            const onclk = btn.getAttribute('onclick') || '';
+            if (/(addMatchEvent|removeMatchEvent|applyFormation|copyLastLineup|clearPitchPlayers|selectAllCallup|syncScoreFromEvents|applyOppKitPreset)/.test(onclk)) {
+                window._hasUnsavedChanges = true;
+            }
+        });
+        const pitch = document.getElementById('tactical-pitch');
+        if (pitch) {
+            pitch.addEventListener('mouseup', () => { if (window.isAdmin) window._hasUnsavedChanges = true; });
+            pitch.addEventListener('touchend', () => { if (window.isAdmin) window._hasUnsavedChanges = true; });
+        }
+    }
+
+    // 2. Interceptar showSection para pedir confirmación si hay cambios sin guardar
+    if (typeof window.showSection === 'function' && !window.showSection._formGuardWrapped) {
+        const origShow = window.showSection;
+        const wrappedShow = function(sectionId) {
+            const activeForm = formSections.find(id => {
+                const el = document.getElementById(id);
+                return el && !el.classList.contains('hidden');
+            });
+
+            if (activeForm && sectionId !== activeForm && window.isAdmin && window._hasUnsavedChanges) {
+                const args = arguments;
+                if (typeof window.showConfirm === 'function') {
+                    window.showConfirm('Tienes cambios sin guardar. ¿Deseas salir y descartarlos?', () => {
+                        window._hasUnsavedChanges = false;
+                        origShow.apply(this, args);
+                    });
+                    return;
+                }
+            }
+
+            if (formSections.includes(sectionId) || sectionId !== activeForm) {
+                window._hasUnsavedChanges = false;
+            }
+            return origShow.apply(this, arguments);
+        };
+        wrappedShow._formGuardWrapped = true;
+        window.showSection = wrappedShow;
+    }
+
+    // Proteger contra cierre accidental de pestaña del navegador
+    window.addEventListener('beforeunload', (e) => {
+        if (window.isAdmin && window._hasUnsavedChanges) {
+            e.preventDefault();
+            e.returnValue = '';
+        }
+    });
+
+    // 3. Aviso discreto de conexión / señal en cancha
+    let netBanner = document.getElementById('nisus-offline-banner');
+    if (!netBanner) {
+        netBanner = document.createElement('div');
+        netBanner.id = 'nisus-offline-banner';
+        netBanner.className = 'hidden fixed top-[70px] left-1/2 -translate-x-1/2 z-[75] max-w-[92vw] px-4 py-2 rounded-full bg-amber-500/95 text-slate-950 border border-amber-300/60 shadow-lg backdrop-blur-md text-[11px] font-black tracking-wide flex items-center gap-2 whitespace-nowrap';
+        netBanner.innerHTML = '<i class="fas fa-wifi"></i><span>Sin señal · Modo local (se sincronizará al reconectar)</span>';
+        document.body.appendChild(netBanner);
+    }
+
+    let wasOffline = !navigator.onLine;
+    const syncNetworkUI = (notifyReconnect = false) => {
+        if (!navigator.onLine) {
+            wasOffline = true;
+            netBanner.classList.remove('hidden');
+        } else {
+            netBanner.classList.add('hidden');
+            if (notifyReconnect && wasOffline) {
+                wasOffline = false;
+                if (typeof window.showToast === 'function') {
+                    window.showToast('Señal restablecida · Datos sincronizados');
+                }
+            }
+        }
+    };
+
+    window.addEventListener('offline', () => syncNetworkUI(false));
+    window.addEventListener('online', () => syncNetworkUI(true));
+    syncNetworkUI(false);
 };
 window.initApp = async function() {
 if (typeof window.initMotionAndSkeleton === 'function') window.initMotionAndSkeleton();
@@ -7121,7 +7123,8 @@ if (typeof window.initSquadVisualCards === 'function') window.initSquadVisualCar
 if (typeof window.initMatchVisualCards === 'function') window.initMatchVisualCards();
 if (typeof window.initGlassNavigation === 'function') window.initGlassNavigation();
 if (typeof window.initEmptyStates === 'function') window.initEmptyStates();
-if (typeof window.initProfileNavigation === 'function') window.initProfileNavigation();    
+if (typeof window.initProfileNavigation === 'function') window.initProfileNavigation();
+if (typeof window.initFormGuardAndNetwork === 'function') window.initFormGuardAndNetwork();    
 document.addEventListener('mousemove', window.dragMove);
 document.addEventListener('mouseup', window.dragEnd);
 const p = document.getElementById('tactical-pitch');
