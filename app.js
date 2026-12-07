@@ -6651,6 +6651,161 @@ window.initGlassNavigation = function() {
     const visibleSec = Array.from(document.querySelectorAll('section[id]')).find(s => !s.classList.contains('hidden'));
     window.updateGlassNavActive(visibleSec ? visibleSec.id : 'dashboard');
 };
+window.clearSectionSearch = function(sectionId) {
+    const sec = document.getElementById(sectionId);
+    if (!sec) return;
+    sec.querySelectorAll('input[type="text"], input[type="search"]').forEach(inp => {
+        if (inp.value) {
+            inp.value = '';
+            inp.dispatchEvent(new Event('input', { bubbles: true }));
+            inp.dispatchEvent(new Event('keyup', { bubbles: true }));
+        }
+    });
+};
+
+window.enhanceEmptyStates = function() {
+    const sectionIds = ['dashboard', 'players', 'matches', 'finances', 'stats', 'attendance', 'inventory', 'playerProfile', 'player-profile'];
+    const emptyRegex = /(no hay|no se encontr|sin movimientos|sin registros|sin deudas|sin partidos|sin jugadores|sin entrenamientos|sin eventos|sin datos|ningún|ningun|al día|al dia|todo al día|todo al dia|sin resultados|no existen|vacío|vacio)/i;
+    const positiveRegex = /(al día|al dia|sin deudas|sin morosos|todo pagado|sin pendientes)/i;
+
+    const getMeta = (secId, text) => {
+        if (positiveRegex.test(text)) {
+            return {
+                icon: 'fa-check-circle',
+                badgeCls: 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
+                sub: 'Todo está en orden por aquí.'
+            };
+        }
+        if (secId === 'matches' || /partido|torneo|jornada/i.test(text)) {
+            return {
+                icon: 'fa-futbol',
+                badgeCls: 'bg-sky-500/12 text-sky-600 dark:text-sky-400 border-sky-500/20',
+                sub: 'Ajusta los filtros o espera el próximo encuentro.'
+            };
+        }
+        if (secId === 'players' || /jugador|plantilla/i.test(text)) {
+            return {
+                icon: 'fa-users',
+                badgeCls: 'bg-brand-500/12 text-brand-600 dark:text-brand-400 border-brand-500/20',
+                sub: 'Prueba cambiando la búsqueda o la modalidad.'
+            };
+        }
+        if (secId === 'finances' || secId === 'playerProfile' || secId === 'player-profile' || /movimiento|pago|finanz|deuda|egreso|ingreso/i.test(text)) {
+            return {
+                icon: 'fa-receipt',
+                badgeCls: 'bg-amber-500/12 text-amber-600 dark:text-amber-400 border-amber-500/20',
+                sub: 'Los movimientos aparecerán aquí al registrarse.'
+            };
+        }
+        if (secId === 'attendance' || /entrenamiento|asistencia/i.test(text)) {
+            return {
+                icon: 'fa-running',
+                badgeCls: 'bg-purple-500/12 text-purple-600 dark:text-purple-400 border-purple-500/20',
+                sub: 'Aún no hay sesiones registradas en esta vista.'
+            };
+        }
+        if (secId === 'inventory' || /utiler|stock|artículo|articulo|equipo/i.test(text)) {
+            return {
+                icon: 'fa-boxes',
+                badgeCls: 'bg-orange-500/12 text-orange-600 dark:text-orange-400 border-orange-500/20',
+                sub: 'No hay artículos disponibles en esta categoría.'
+            };
+        }
+        if (secId === 'stats' || /estad|ranking|gol/i.test(text)) {
+            return {
+                icon: 'fa-chart-bar',
+                badgeCls: 'bg-amber-500/12 text-amber-600 dark:text-amber-400 border-amber-500/20',
+                sub: 'Se actualizará automáticamente al registrar partidos.'
+            };
+        }
+        return {
+            icon: 'fa-inbox',
+            badgeCls: 'bg-slate-500/12 text-slate-500 dark:text-slate-400 border-slate-500/20',
+            sub: 'No hay información para mostrar en este momento.'
+        };
+    };
+
+    sectionIds.forEach(secId => {
+        const sec = document.getElementById(secId);
+        if (!sec || sec.classList.contains('hidden')) return;
+
+        const hasActiveSearch = Array.from(sec.querySelectorAll('input[type="text"], input[type="search"]'))
+            .some(inp => (inp.value || '').trim().length > 0);
+
+        sec.querySelectorAll('p, div, li, td').forEach(el => {
+            if (el.dataset.nisusEmpty === '1' || el.closest('[data-nisus-empty="1"]')) return;
+            if (el.closest('button, a, header, nav, select, label, form, #nisus-initial-skeleton')) return;
+
+            // Evitar tocar banners horizontales de próximo partido o tarjetas con contenido complejo
+            if (el.children.length > 1) return;
+            if (el.children.length === 1 && el.firstElementChild.tagName !== 'I') return;
+
+            const rawText = (el.textContent || '').replace(/\s+/g, ' ').trim();
+            if (rawText.length < 8 || rawText.length > 110) return;
+            if (!emptyRegex.test(rawText)) return;
+
+            const cls = typeof el.className === 'string' ? el.className : '';
+            const isTableEmpty = el.tagName === 'TD' && el.parentElement && el.parentElement.children.length === 1;
+            const isListEmpty = el.tagName === 'LI' && el.parentElement && el.parentElement.children.length === 1;
+            const isCenteredPlaceholder = cls.includes('text-center') || (cls.includes('italic') && !cls.includes('text-white'));
+
+            if (!isTableEmpty && !isListEmpty && !isCenteredPlaceholder) return;
+
+            // Proteger cintas o banners oscuros (ej. barra de "PRÓXIMO PARTIDO")
+            const parentCls = el.parentElement && typeof el.parentElement.className === 'string' ? el.parentElement.className : '';
+            if (/bg-(sky|slate|blue|brand)-(800|900|950)/.test(cls + ' ' + parentCls)) return;
+
+            const meta = getMeta(secId, rawText);
+            const clearBtn = (hasActiveSearch && !positiveRegex.test(rawText))
+                ? `<button type="button" onclick="window.clearSectionSearch('${secId}')" class="mt-3 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-brand-500/10 hover:bg-brand-500 hover:text-white text-brand-600 dark:text-brand-400 text-[11px] font-black transition"><i class="fas fa-times-circle"></i> Limpiar búsqueda</button>`
+                : '';
+
+            el.dataset.nisusEmpty = '1';
+            el.classList.remove('italic');
+
+            el.innerHTML = `
+                <div class="nisus-empty-state flex flex-col items-center justify-center text-center py-7 px-4 mx-auto max-w-sm">
+                    <div class="w-12 h-12 rounded-2xl border ${meta.badgeCls} flex items-center justify-center text-lg mb-3 shadow-sm">
+                        <i class="fas ${meta.icon}"></i>
+                    </div>
+                    <p class="text-sm font-black text-slate-700 dark:text-slate-200 leading-snug">${rawText}</p>
+                    <p class="text-xs font-medium text-slate-400 dark:text-slate-500 mt-1">${meta.sub}</p>
+                    ${clearBtn}
+                </div>
+            `;
+        });
+    });
+};
+
+window.initEmptyStates = function() {
+    if (window._nisusEmptyStatesReady) return;
+    window._nisusEmptyStatesReady = true;
+
+    let rafId = null;
+    const schedule = () => {
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(window.enhanceEmptyStates);
+    };
+
+    if (typeof window.showSection === 'function' && !window.showSection._emptyWrapped) {
+        const origShow = window.showSection;
+        const wrapped = function() {
+            const res = origShow.apply(this, arguments);
+            setTimeout(schedule, 40);
+            return res;
+        };
+        wrapped._emptyWrapped = true;
+        window.showSection = wrapped;
+    }
+
+    const root = document.querySelector('main') || document.body;
+    if (root && typeof MutationObserver !== 'undefined') {
+        const obs = new MutationObserver(schedule);
+        obs.observe(root, { childList: true, subtree: true });
+    }
+
+    schedule();
+};
 window.initApp = async function() {
 if (typeof window.initMotionAndSkeleton === 'function') window.initMotionAndSkeleton();
 if(window.appInitialized) return; window.appInitialized = true;
@@ -6663,7 +6818,8 @@ if (typeof window.initGlobalSearch === 'function') window.initGlobalSearch();
 if (typeof window.initScrollUX === 'function') window.initScrollUX();
 if (typeof window.initSquadVisualCards === 'function') window.initSquadVisualCards();
 if (typeof window.initMatchVisualCards === 'function') window.initMatchVisualCards();
-if (typeof window.initGlassNavigation === 'function') window.initGlassNavigation();    
+if (typeof window.initGlassNavigation === 'function') window.initGlassNavigation();
+if (typeof window.initEmptyStates === 'function') window.initEmptyStates();    
 document.addEventListener('mousemove', window.dragMove);
 document.addEventListener('mouseup', window.dragEnd);
 const p = document.getElementById('tactical-pitch');
