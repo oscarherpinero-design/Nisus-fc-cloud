@@ -3676,7 +3676,6 @@ window.cashflowChartsMap = {};
 window.renderCashflowChart = function() {
     if (typeof Chart === 'undefined') { setTimeout(window.renderCashflowChart, 300); return; }
     const targets = [
-        { id: 'cashflow-chart-dash', sec: 'dashboard' },
         { id: 'cashflow-chart-fin',  sec: 'finances' }
     ].filter(t => {
         const secEl = document.getElementById(t.sec);
@@ -3722,7 +3721,6 @@ window.donutChartsMap = {};
 window.renderExpensesDonutChart = function() {
     if (typeof Chart === 'undefined') { setTimeout(window.renderExpensesDonutChart, 300); return; }
     const targets = [
-        { id: 'expenses-donut-chart-dash', sec: 'dashboard' },
         { id: 'expenses-donut-chart-fin',  sec: 'finances' }
     ].filter(t => {
         const secEl = document.getElementById(t.sec);
@@ -4919,6 +4917,66 @@ window.renderBirthdayBanner = function() {
             </div>
         </div>`;
 };
+window.cleanDashboardLayout = function() {
+    const dash = document.getElementById('dashboard');
+    if (!dash) return;
+
+    const getDirectChild = (el) => {
+        let cur = el;
+        while (cur && cur.parentElement && cur.parentElement !== dash) cur = cur.parentElement;
+        return (cur && cur.parentElement === dash) ? cur : null;
+    };
+
+    // 1. Ocultar gráficos financieros duplicados del Inicio (ya están en Finanzas)
+    ['cashflow-chart-dash', 'expenses-donut-chart-dash'].forEach(canvasId => {
+        const canvas = document.getElementById(canvasId);
+        if (!canvas) return;
+        const card = canvas.closest('.rounded-2xl, .rounded-3xl, .bg-white') || getDirectChild(canvas);
+        if (card) card.classList.add('hidden');
+        const parent = card ? card.parentElement : null;
+        if (parent && parent !== dash) {
+            const allHidden = Array.from(parent.children).every(ch => ch.classList.contains('hidden'));
+            if (allHidden) parent.classList.add('hidden');
+        }
+    });
+
+    // 2. Ubicar encabezado, cumpleaños (si existe) y subir el Próximo Partido como protagonista
+    const children = Array.from(dash.children);
+    const headerEl = children.find(el =>
+        el.id !== 'dash-birthday-banner' &&
+        el.id !== 'dash-quick-actions' &&
+        (el.querySelector('#dash-season-label') || el.tagName === 'HEADER' || (el.querySelector('h2') && !el.querySelector('#next-match-date')))
+    );
+    const bdayEl = document.getElementById('dash-birthday-banner');
+    const nextAnchorEl = document.getElementById('next-match-date') || document.getElementById('next-match-countdown');
+    const nextMatchBlock = nextAnchorEl ? getDirectChild(nextAnchorEl) : null;
+    const quickBar = document.getElementById('dash-quick-actions');
+
+    let cursor = headerEl || null;
+    if (bdayEl && bdayEl.parentElement === dash) {
+        if (cursor) {
+            if (cursor.nextElementSibling !== bdayEl) cursor.insertAdjacentElement('afterend', bdayEl);
+        } else if (dash.firstElementChild !== bdayEl) {
+            dash.prepend(bdayEl);
+        }
+        cursor = bdayEl;
+    }
+
+    if (nextMatchBlock && nextMatchBlock !== cursor) {
+        if (cursor) {
+            if (cursor.nextElementSibling !== nextMatchBlock) cursor.insertAdjacentElement('afterend', nextMatchBlock);
+        } else if (dash.firstElementChild !== nextMatchBlock) {
+            dash.prepend(nextMatchBlock);
+        }
+        cursor = nextMatchBlock;
+    }
+
+    // 3. Colocar la fila delgada de píldoras justo debajo del Próximo Partido
+    if (quickBar && quickBar.parentElement === dash && cursor && cursor.nextElementSibling !== quickBar) {
+        cursor.insertAdjacentElement('afterend', quickBar);
+    }
+};
+
 window.renderDashboardQuickActions = function() {
     const dash = document.getElementById('dashboard');
     if (!dash) return;
@@ -4927,68 +4985,32 @@ window.renderDashboardQuickActions = function() {
     if (!bar) {
         bar = document.createElement('div');
         bar.id = 'dash-quick-actions';
-        bar.className = 'grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 mb-2';
-    }
-
-    const bday = document.getElementById('dash-birthday-banner');
-    const firstChild = dash.firstElementChild;
-    if (bday && bday.parentNode === dash) {
-        if (bday.nextElementSibling !== bar) bday.insertAdjacentElement('afterend', bar);
-    } else if (firstChild && firstChild !== bar && (firstChild.querySelector('#dash-season-label') || firstChild.querySelector('h2'))) {
-        if (firstChild.nextElementSibling !== bar) firstChild.insertAdjacentElement('afterend', bar);
-    } else if (dash.firstElementChild !== bar) {
         dash.prepend(bar);
     }
+    bar.className = 'flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1 no-scrollbar';
 
     const today = new Date().toISOString().split('T')[0];
     const upTrainings = (window.trainings || []).filter(t => t && t.date && t.date >= today).length;
-    const trainSub = upTrainings > 0
-        ? `${upTrainings} ${upTrainings === 1 ? 'programado' : 'programados'}`
-        : 'Ver asistencia';
+    const trainBadge = upTrainings > 0
+        ? `<span class="ml-0.5 px-1.5 py-0.5 rounded-full bg-purple-500/20 text-purple-600 dark:text-purple-300 text-[9px] font-black leading-none">${upTrainings}</span>`
+        : '';
 
-    const items = [
-        {
-            title: 'Estadísticas',
-            sub: 'Rankings y XI Ideal',
-            icon: 'fa-chart-bar',
-            iconCls: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
-            action: "window.showSection('stats')"
-        },
-        {
-            title: 'Entrenamientos',
-            sub: trainSub,
-            icon: 'fa-running',
-            iconCls: 'bg-purple-500/15 text-purple-600 dark:text-purple-400',
-            action: "window.showSection('attendance')"
-        },
-        {
-            title: 'Reportar Pago',
-            sub: 'Pago Móvil / $',
-            icon: 'fa-paper-plane',
-            iconCls: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
-            action: 'window.openReportPaymentModal()'
-        },
-        {
-            title: 'Utilería',
-            sub: 'Stock del club',
-            icon: 'fa-boxes',
-            iconCls: 'bg-orange-500/15 text-orange-600 dark:text-orange-400',
-            action: "window.showSection('inventory')"
-        }
+    const pills = [
+        { lbl: 'Estadísticas',   icon: 'fa-chart-bar',   color: 'text-amber-500',   action: "window.showSection('stats')" },
+        { lbl: 'Entrenamientos', icon: 'fa-running',     color: 'text-purple-500',  action: "window.showSection('attendance')", extra: trainBadge },
+        { lbl: 'Reportar Pago',  icon: 'fa-paper-plane', color: 'text-emerald-500', action: 'window.openReportPaymentModal()' },
+        { lbl: 'Utilería',       icon: 'fa-boxes',       color: 'text-orange-500',  action: "window.showSection('inventory')" }
     ];
 
-    bar.innerHTML = items.map(it => `
-        <button type="button" onclick="${it.action}" class="group bg-white dark:bg-darkcard hover:bg-slate-50 dark:hover:bg-slate-800/80 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-3.5 shadow-soft dark:shadow-soft-dark transition-all hover:-translate-y-0.5 hover:shadow-md flex items-center gap-3 text-left">
-            <div class="w-10 h-10 rounded-xl ${it.iconCls} flex items-center justify-center text-sm sm:text-base shrink-0 transition-transform group-hover:scale-105">
-                <i class="fas ${it.icon}"></i>
-            </div>
-            <div class="min-w-0 flex-1">
-                <p class="text-xs sm:text-sm font-black text-slate-900 dark:text-white leading-tight truncate">${it.title}</p>
-                <p class="text-[10px] font-bold text-slate-400 truncate mt-0.5">${it.sub}</p>
-            </div>
-            <i class="fas fa-chevron-right text-[10px] text-slate-300 dark:text-slate-600 group-hover:text-brand-500 group-hover:translate-x-0.5 transition shrink-0"></i>
+    bar.innerHTML = pills.map(p => `
+        <button type="button" onclick="${p.action}" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white dark:bg-darkcard hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700/80 shadow-sm text-xs font-black text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0 transition active:scale-95">
+            <i class="fas ${p.icon} ${p.color} text-xs"></i>
+            <span>${p.lbl}</span>
+            ${p.extra || ''}
         </button>
     `).join('');
+
+    window.cleanDashboardLayout();
 };
 window.checkAutoActivations = async function() {
 if (!window.isAdmin) return; const t = new Date().toISOString().split('T')[0]; const u = [];
