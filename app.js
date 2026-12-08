@@ -4958,7 +4958,6 @@ window.renderBirthdayBanner = function() {
     if (birthdayPeople.length === 0) {
         if (banner) banner.remove();
         return;
-        window.launchBirthdayConfetti(false);
     }
 
     if (!banner) {
