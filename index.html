@@ -562,6 +562,55 @@
             else document.addEventListener('DOMContentLoaded', mountSplash);
         })();
     </script>
+    <style id="nisus-visual-wow">
+        /* Carta Holográfica 3D en Ficha Social */
+        #pp-card-container {
+            perspective: 1000px;
+        }
+        #pp-card-export-node.nisus-holo-card {
+            transform-style: preserve-3d;
+            will-change: transform;
+            transition: transform 0.16s ease-out, box-shadow 0.2s ease;
+            transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+        }
+        #pp-card-export-node.nisus-holo-card.nisus-holo-idle {
+            transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.4s ease;
+        }
+        #pp-card-export-node .nisus-holo-glare {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            z-index: 30;
+            opacity: var(--glare-op, 0);
+            transition: opacity 0.25s ease;
+            mix-blend-mode: overlay;
+            background:
+                radial-gradient(circle at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, 0.72) 0%, rgba(56, 189, 248, 0.28) 28%, transparent 62%),
+                linear-gradient(125deg, rgba(250, 204, 21, 0.22), rgba(56, 189, 248, 0.25), rgba(244, 114, 182, 0.22));
+        }
+        #pp-card-export-node.nisus-exporting {
+            transform: none !important;
+            transition: none !important;
+        }
+        #pp-card-export-node.nisus-exporting .nisus-holo-glare {
+            display: none !important;
+        }
+
+        /* Confeti de Cumpleaños */
+        @keyframes nisusConfettiFall {
+            0%   { transform: translate3d(0, -10vh, 0) rotate(0deg); opacity: 1; }
+            85%  { opacity: 1; }
+            100% { transform: translate3d(var(--drift, 30px), 105vh, 0) rotate(var(--rot, 540deg)); opacity: 0; }
+        }
+        .nisus-confetti-piece {
+            position: fixed;
+            top: -12px;
+            z-index: 9998;
+            pointer-events: none;
+            border-radius: 2px;
+            animation: nisusConfettiFall var(--dur, 2.8s) cubic-bezier(0.2, 0.6, 0.4, 1) var(--delay, 0s) forwards;
+        }
+    </style>
 </head>
 <body class="bg-slate-100 text-slate-800 dark:bg-darkbg dark:text-slate-200 transition-colors duration-300">
 
