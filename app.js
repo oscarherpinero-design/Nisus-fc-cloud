@@ -1285,16 +1285,22 @@ window.renderProfileFicha = function(p) {
         </div>
     </div>`;
 
+    window.initHoloCard();
+
     document.getElementById('btn-pp-download-card').onclick = function() {
         const node = document.getElementById('pp-card-export-node'); const btn = this;
         btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Generando...';
+        node.classList.add('nisus-exporting');
         html2canvas(node, { backgroundColor: null, scale: 3, useCORS: true, allowTaint: true }).then(cv => {
             const a = document.createElement('a'); a.download = `Ficha_${n.replace(/\s+/g, '_')}.png`; a.href = cv.toDataURL('image/png'); a.click();
             btn.innerHTML = '<i class="fas fa-check mr-2"></i>¡Descargado!';
             setTimeout(() => btn.innerHTML = '<i class="fas fa-download"></i> Descargar Ficha', 2000);
-        }).catch(() => { window.showToast("Error", true); btn.innerHTML = '<i class="fas fa-download"></i> Descargar Ficha'; });
+        }).catch(() => {
+            window.showToast("Error", true); btn.innerHTML = '<i class="fas fa-download"></i> Descargar Ficha';
+        }).finally(() => {
+            node.classList.remove('nisus-exporting');
+        });
     };
-};
 window.switchMatchTab = function(tabName) {
 const btnPizarra = document.getElementById('tab-btn-pizarra'), btnEventos = document.getElementById('tab-btn-eventos'), contentPizarra = document.getElementById('tab-content-pizarra'), contentEventos = document.getElementById('tab-content-eventos');
 if (tabName === 'pizarra') {
@@ -4177,8 +4183,8 @@ if(window.currentFilter==='f11') pL = pL.filter(p=>p.availableF11);
 if(window.currentFilter==='f7') pL = pL.filter(p=>p.availableF7);
 let aG = 0; list.forEach(m => { if(m.status === 'forfait') aG += 3; });
 pL.forEach(p => { tG += window.getPlayerStat(p, 'goals'); tA += window.getPlayerStat(p, 'assists'); });
-const eTG = document.getElementById('stat-total-goals'); if(eTG) eTG.textContent = tG + aG;
-const eTA = document.getElementById('stat-total-assists'); if(eTA) eTA.textContent = tA;
+const eTG = document.getElementById('stat-total-goals'); if(eTG) window.animateCounter(eTG, tG + aG);
+const eTA = document.getElementById('stat-total-assists'); if(eTA) window.animateCounter(eTA, tA);
 let tCS=0, maxGames=0, ironMan="--";
 pL.forEach(p => {
 const g = window.getPlayerStat(p, 'games');
@@ -4187,7 +4193,7 @@ tCS += window.getPlayerStat(p, 'cleanSheets');
 });
 const eTGm = document.getElementById('stat-total-games');
 if(eTGm) { if(eTGm.previousElementSibling) eTGm.previousElementSibling.textContent = "MÁS PARTIDOS (JUGADOR)"; eTGm.innerHTML = `${maxGames} <span class="text-sm font-bold text-brand-500 ml-1 truncate">${ironMan}</span>`; }
-const eTCS = document.getElementById('stat-total-cleansheets'); if(eTCS) eTCS.textContent = tCS;
+const eTCS = document.getElementById('stat-total-cleansheets'); if(eTCS) window.animateCounter(eTCS, tCS);
 const rL = (arr, k, el, opts = null) => {
     const d = document.getElementById(el); if (!d) return; d.innerHTML = '';
     const valid = arr.map(p => ({ p, v: window.getPlayerStat(p, k) })).filter(x => x.v > 0);
@@ -4842,7 +4848,95 @@ window.shareBirthdayWhatsApp = function(playerId) {
         .then(() => window.showToast('Felicitación copiada para WhatsApp'))
         .catch(() => window.showToast('No se pudo copiar', true));
 };
+window.initHoloCard = function() {
+    const card = document.getElementById('pp-card-export-node');
+    if (!card || card._holoReady) return;
+    card._holoReady = true;
+    card.classList.add('nisus-holo-card', 'nisus-holo-idle');
 
+    if (!card.querySelector('.nisus-holo-glare')) {
+        const glare = document.createElement('div');
+        glare.className = 'nisus-holo-glare';
+        card.appendChild(glare);
+    }
+
+    const updateTilt = (clientX, clientY) => {
+        const r = card.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        const px = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
+        const py = Math.max(0, Math.min(1, (clientY - r.top) / r.height));
+        const ry = ((px - 0.5) * 18).toFixed(2);
+        const rx = ((0.5 - py) * 18).toFixed(2);
+        card.classList.remove('nisus-holo-idle');
+        card.style.setProperty('--rx', `${rx}deg`);
+        card.style.setProperty('--ry', `${ry}deg`);
+        card.style.setProperty('--mx', `${(px * 100).toFixed(1)}%`);
+        card.style.setProperty('--my', `${(py * 100).toFixed(1)}%`);
+        card.style.setProperty('--glare-op', '0.95');
+    };
+
+    const resetTilt = () => {
+        card.classList.add('nisus-holo-idle');
+        card.style.setProperty('--rx', '0deg');
+        card.style.setProperty('--ry', '0deg');
+        card.style.setProperty('--glare-op', '0');
+    };
+
+    card.addEventListener('pointermove', (e) => updateTilt(e.clientX, e.clientY));
+    card.addEventListener('pointerleave', resetTilt);
+    card.addEventListener('pointercancel', resetTilt);
+    card.addEventListener('pointerup', resetTilt);
+};
+
+window.launchBirthdayConfetti = function(force = false) {
+    if (!force && sessionStorage.getItem('nisus_bday_confetti') === '1') return;
+    sessionStorage.setItem('nisus_bday_confetti', '1');
+
+    const colors = ['#0ea5e9', '#38bdf8', '#facc15', '#f472b6', '#ffffff', '#10b981'];
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'position:fixed; inset:0; pointer-events:none; z-index:9998; overflow:hidden;';
+
+    for (let i = 0; i < 42; i++) {
+        const piece = document.createElement('div');
+        piece.className = 'nisus-confetti-piece';
+        const w = 6 + Math.random() * 6;
+        const h = w * (1.2 + Math.random() * 0.9);
+        piece.style.left = `${Math.random() * 100}vw`;
+        piece.style.width = `${w}px`;
+        piece.style.height = `${h}px`;
+        piece.style.background = colors[i % colors.length];
+        piece.style.setProperty('--drift', `${(Math.random() - 0.5) * 140}px`);
+        piece.style.setProperty('--rot', `${(Math.random() > 0.5 ? 1 : -1) * (360 + Math.random() * 480)}deg`);
+        piece.style.setProperty('--dur', `${2.2 + Math.random() * 1.4}s`);
+        piece.style.setProperty('--delay', `${Math.random() * 0.45}s`);
+        wrap.appendChild(piece);
+    }
+
+    document.body.appendChild(wrap);
+    setTimeout(() => wrap.remove(), 4200);
+};
+
+window.animateCounter = function(el, target) {
+    if (!el) return;
+    const end = parseInt(target, 10) || 0;
+    if (el.dataset.lastVal === String(end)) {
+        el.textContent = end;
+        return;
+    }
+    el.dataset.lastVal = String(end);
+    if (end === 0) { el.textContent = '0'; return; }
+
+    const startTime = performance.now();
+    const duration = 550;
+    const step = (now) => {
+        const p = Math.min(1, (now - startTime) / duration);
+        const eased = 1 - Math.pow(1 - p, 3);
+        el.textContent = Math.round(eased * end);
+        if (p < 1) requestAnimationFrame(step);
+        else el.textContent = end;
+    };
+    requestAnimationFrame(step);
+};
 window.renderBirthdayBanner = function() {
     const dash = document.getElementById('dashboard');
     if (!dash) return;
@@ -4863,6 +4957,7 @@ window.renderBirthdayBanner = function() {
     if (birthdayPeople.length === 0) {
         if (banner) banner.remove();
         return;
+        window.launchBirthdayConfetti(false);
     }
 
     if (!banner) {
@@ -4907,7 +5002,7 @@ window.renderBirthdayBanner = function() {
         <div style="position:absolute; top:0; left:0; right:0; height:3px; background:linear-gradient(90deg, #facc15, #f472b6, #38bdf8);"></div>
         <div class="relative z-10">
             <div class="flex items-center gap-2 mb-3">
-                <span class="text-lg leading-none">🎂</span>
+                <button type="button" onclick="window.launchBirthdayConfetti(true)" class="text-lg leading-none hover:scale-125 transition cursor-pointer" title="¡Celebrar!">🎂</button>
                 <p class="text-xs font-black uppercase tracking-widest text-amber-300">
                     ${birthdayPeople.length === 1 ? '¡Hoy está de cumpleaños en NISUS FC!' : `¡Hoy hay ${birthdayPeople.length} cumpleañeros en NISUS FC!`}
                 </p>
