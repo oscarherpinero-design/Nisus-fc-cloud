@@ -1301,6 +1301,7 @@ window.renderProfileFicha = function(p) {
             node.classList.remove('nisus-exporting');
         });
     };
+};
 window.switchMatchTab = function(tabName) {
 const btnPizarra = document.getElementById('tab-btn-pizarra'), btnEventos = document.getElementById('tab-btn-eventos'), contentPizarra = document.getElementById('tab-content-pizarra'), contentEventos = document.getElementById('tab-content-eventos');
 if (tabName === 'pizarra') {
@@ -5009,8 +5010,9 @@ window.renderBirthdayBanner = function() {
             </div>
             <div class="grid grid-cols-1 ${birthdayPeople.length > 1 ? 'md:grid-cols-2' : ''} gap-2.5">
                 ${cardsHtml}
-            </div>
+           </div>
         </div>`;
+    window.launchBirthdayConfetti(false);
 };
 window.renderDashboardQuickActions = function() {
     const bar = document.getElementById('dash-quick-actions');
