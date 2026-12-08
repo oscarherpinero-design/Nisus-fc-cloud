@@ -55,10 +55,11 @@ window.showSection = function(sectionId) {
 const sec = document.getElementById(sectionId); if(sec) { sec.classList.remove('hidden'); sec.classList.remove('section-fade-in'); void sec.offsetWidth; sec.classList.add('section-fade-in'); }
 ['dashboard', 'stats', 'players', 'matches', 'attendance', 'finances', 'inventory'].forEach(id => { const s = document.getElementById('nav-side-' + id); if(s) { s.classList.remove('bg-brand-50', 'dark:bg-brand-900/30', 'text-brand-700', 'dark:text-brand-300'); s.classList.add('text-slate-600', 'dark:text-slate-300'); } });
 const aS = document.getElementById('nav-side-' + sectionId); if(aS) { aS.classList.add('bg-brand-50', 'dark:bg-brand-900/30', 'text-brand-700', 'dark:text-brand-300'); aS.classList.remove('text-slate-600', 'dark:text-slate-300'); }
+const bottomTarget = ({ playerProfile: 'players', playerForm: 'players', matchForm: 'matches', financesForm: 'finances' })[sectionId] || sectionId;
 ['dashboard', 'players', 'matches', 'finances'].forEach(id => {
     const b = document.getElementById('nav-bottom-' + id);
     if (!b) return;
-    if (id === sectionId) {
+    if (id === bottomTarget) {
         b.classList.add('text-brand-600', 'dark:text-brand-400');
         b.classList.remove('text-slate-400', 'dark:text-slate-500');
     } else {
@@ -498,7 +499,7 @@ if (window._removePhotoFlag) { imageUrl = ''; try { await firebase.storage().ref
 else if (window._pendingPhotoBlob) { try { const ref = firebase.storage().ref(`jugadores/${docId}.jpg`); await ref.put(window._pendingPhotoBlob); imageUrl = await ref.getDownloadURL(); } catch (error) { window.showToast('Error subiendo imagen', true); imageUrl = oldP ? (oldP.image || '') : ''; }
 } else if (!imageUrl && oldP && oldP.image && !oldP.image.startsWith('data:image')) { imageUrl = oldP.image; }
 const realDebt = typeof window.getPlayerDebts === 'function' ? window.getPlayerDebts(docId).total : 0;
-const pData = { id: docId, name: document.getElementById('p-name').value, alias: document.getElementById('p-alias').value, showAlias: document.getElementById('p-show-alias').checked, number: document.getElementById('p-number').value, mainPosition: mainPos, mainPosition: mainPos, positions: positions, image: imageUrl, birthdate: document.getElementById('p-birthdate').value, foot: document.getElementById('p-foot').value, status: pStatus, returnDate: returnD, statusNotes: statusNotes, availableF11: document.getElementById('p-avail-f11').checked, availableF7: document.getElementById('p-avail-f7').checked, isStaff: document.getElementById('p-is-staff').checked, debtAmount: Number(realDebt.toFixed(2)), isPaidUp: realDebt <= 0.01 };
+const pData = { id: docId, name: document.getElementById('p-name').value, alias: document.getElementById('p-alias').value, showAlias: document.getElementById('p-show-alias').checked, number: document.getElementById('p-number').value, mainPosition: mainPos, positions: positions, image: imageUrl, birthdate: document.getElementById('p-birthdate').value, foot: document.getElementById('p-foot').value, status: pStatus, returnDate: returnD, statusNotes: statusNotes, availableF11: document.getElementById('p-avail-f11').checked, availableF7: document.getElementById('p-avail-f7').checked, isStaff: document.getElementById('p-is-staff').checked, debtAmount: Number(realDebt.toFixed(2)), isPaidUp: realDebt <= 0.01 };
 try { await db.collection(window.playersPath).doc(docId).set(pData); window._pendingPhotoBlob = null; window._removePhotoFlag = false; window.showToast('Guardado'); window.showSection('players'); } catch(err) { window.showToast('Error', true); } finally { btn.disabled=false; btn.textContent="Guardar Ficha"; }
 };
 window.editPlayer = function(id) {
@@ -1781,7 +1782,6 @@ window.renderEventsSyncBar = function() {
 };
 
 window.removeMatchEvent = (idx) => { if (!window.isAdmin) return window.showToast('Solo edición', true); window.currentEvents.splice(idx, 1); window.renderMatchEvents(); window.updateMvpSelect(); window.drawTacticalBoard(); };
-window.removeMatchEvent = (idx) => { if(!window.isAdmin) return window.showToast('Solo edición', true); window.currentEvents.splice(idx,1); window.renderMatchEvents(); window.updateMvpSelect(); window.drawTacticalBoard(); };
 window.renderMatchEvents = function() {
     const list = document.getElementById('m-events-list');
     if (typeof window.renderEventsSyncBar === 'function') window.renderEventsSyncBar();
@@ -3958,7 +3958,7 @@ window.renderMatches = function() {
                 </div>
             </div>
 
-            <div class="rounded-2xl border p-4 flex-1 flex flex-col justify-center ${scoreBoxCls}">
+            <div onclick="if(!event.target.closest('a,button')) window.editMatch('${m.id}')" title="Ver detalles y pizarra del partido" class="nisus-match-scoreboard rounded-2xl border p-4 flex-1 flex flex-col justify-center ${scoreBoxCls}">
                 <div class="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 mb-4">
                     <span class="text-[11px] font-black text-slate-600 dark:text-slate-300 uppercase tracking-wider">${dStr}</span>
                     ${tStr ? `<span class="text-[10px] font-black text-brand-600 dark:text-brand-400 bg-brand-50 dark:bg-brand-900/30 px-2 py-0.5 rounded-md"><i class="far fa-clock mr-1"></i>${tStr}</span>` : ''}
@@ -4917,77 +4917,9 @@ window.renderBirthdayBanner = function() {
             </div>
         </div>`;
 };
-window.cleanDashboardLayout = function() {
-    const dash = document.getElementById('dashboard');
-    if (!dash) return;
-
-    const getDirectChild = (el) => {
-        let cur = el;
-        while (cur && cur.parentElement && cur.parentElement !== dash) cur = cur.parentElement;
-        return (cur && cur.parentElement === dash) ? cur : null;
-    };
-
-    // 1. Ocultar gráficos financieros duplicados del Inicio (ya están en Finanzas)
-    ['cashflow-chart-dash', 'expenses-donut-chart-dash'].forEach(canvasId => {
-        const canvas = document.getElementById(canvasId);
-        if (!canvas) return;
-        const card = canvas.closest('.rounded-2xl, .rounded-3xl, .bg-white') || getDirectChild(canvas);
-        if (card) card.classList.add('hidden');
-        const parent = card ? card.parentElement : null;
-        if (parent && parent !== dash) {
-            const allHidden = Array.from(parent.children).every(ch => ch.classList.contains('hidden'));
-            if (allHidden) parent.classList.add('hidden');
-        }
-    });
-
-    // 2. Ubicar encabezado, cumpleaños (si existe) y subir el Próximo Partido como protagonista
-    const children = Array.from(dash.children);
-    const headerEl = children.find(el =>
-        el.id !== 'dash-birthday-banner' &&
-        el.id !== 'dash-quick-actions' &&
-        (el.querySelector('#dash-season-label') || el.tagName === 'HEADER' || (el.querySelector('h2') && !el.querySelector('#next-match-date')))
-    );
-    const bdayEl = document.getElementById('dash-birthday-banner');
-    const nextAnchorEl = document.getElementById('next-match-date') || document.getElementById('next-match-countdown');
-    const nextMatchBlock = nextAnchorEl ? getDirectChild(nextAnchorEl) : null;
-    const quickBar = document.getElementById('dash-quick-actions');
-
-    let cursor = headerEl || null;
-    if (bdayEl && bdayEl.parentElement === dash) {
-        if (cursor) {
-            if (cursor.nextElementSibling !== bdayEl) cursor.insertAdjacentElement('afterend', bdayEl);
-        } else if (dash.firstElementChild !== bdayEl) {
-            dash.prepend(bdayEl);
-        }
-        cursor = bdayEl;
-    }
-
-    if (nextMatchBlock && nextMatchBlock !== cursor) {
-        if (cursor) {
-            if (cursor.nextElementSibling !== nextMatchBlock) cursor.insertAdjacentElement('afterend', nextMatchBlock);
-        } else if (dash.firstElementChild !== nextMatchBlock) {
-            dash.prepend(nextMatchBlock);
-        }
-        cursor = nextMatchBlock;
-    }
-
-    // 3. Colocar la fila delgada de píldoras justo debajo del Próximo Partido
-    if (quickBar && quickBar.parentElement === dash && cursor && cursor.nextElementSibling !== quickBar) {
-        cursor.insertAdjacentElement('afterend', quickBar);
-    }
-};
-
 window.renderDashboardQuickActions = function() {
-    const dash = document.getElementById('dashboard');
-    if (!dash) return;
-
-    let bar = document.getElementById('dash-quick-actions');
-    if (!bar) {
-        bar = document.createElement('div');
-        bar.id = 'dash-quick-actions';
-        dash.prepend(bar);
-    }
-    bar.className = 'flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1 no-scrollbar';
+    const bar = document.getElementById('dash-quick-actions');
+    if (!bar) return;
 
     const today = new Date().toISOString().split('T')[0];
     const upTrainings = (window.trainings || []).filter(t => t && t.date && t.date >= today).length;
@@ -5009,8 +4941,6 @@ window.renderDashboardQuickActions = function() {
             ${p.extra || ''}
         </button>
     `).join('');
-
-    window.cleanDashboardLayout();
 };
 window.checkAutoActivations = async function() {
 if (!window.isAdmin) return; const t = new Date().toISOString().split('T')[0]; const u = [];
@@ -6212,445 +6142,7 @@ window.initScrollUX = function() {
     window.addEventListener('scroll', window._updateBackToTopBtn, { passive: true });
     window._updateBackToTopBtn();
 };
-window.enhanceSquadCards = function() {
-    const sec = document.getElementById('players');
-    if (!sec) return;
 
-    // Limpiar cualquier barra o marca de agua inyectada anteriormente
-    sec.querySelectorAll('.nisus-pos-accent-bar, .nisus-jersey-watermark').forEach(el => el.remove());
-
-    // Ubicar la tarjeta externa real (hija directa de cada grilla de posiciones)
-    sec.querySelectorAll('.grid > div').forEach(card => {
-        if (!card.querySelector('[onclick*="openPlayerProfile("]')) return;
-        card.classList.add('nisus-squad-clean-card');
-
-        // Suavizar el #dorsal de fondo existente para que no compita con nombres largos
-        card.querySelectorAll('span, div').forEach(el => {
-            const txt = (el.textContent || '').trim();
-            if (/^#(\d+|-|DT)$/.test(txt) && el.classList.contains('absolute')) {
-                el.classList.add('nisus-soft-watermark');
-            }
-        });
-    });
-};
-
-window.initSquadVisualCards = function() {
-    if (window._nisusSquadVisualReady) return;
-    window._nisusSquadVisualReady = true;
-
-    const oldCss = document.getElementById('nisus-squad-visual-css');
-    if (oldCss) oldCss.remove();
-
-    const style = document.createElement('style');
-    style.id = 'nisus-squad-visual-css';
-    style.textContent = `
-        .nisus-squad-clean-card {
-            transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease !important;
-        }
-        .nisus-squad-clean-card:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 12px 24px -12px rgba(15, 23, 42, 0.18) !important;
-        }
-        .dark .nisus-squad-clean-card:hover {
-            box-shadow: 0 12px 24px -12px rgba(0, 0, 0, 0.55) !important;
-        }
-        .nisus-soft-watermark {
-            opacity: 0.32 !important;
-            pointer-events: none;
-        }
-        .dark .nisus-soft-watermark {
-            opacity: 0.18 !important;
-        }
-    `;
-    document.head.appendChild(style);
-
-    if (typeof window.renderPlayers === 'function' && !window.renderPlayers._proVisualWrapped) {
-        const origRenderPlayers = window.renderPlayers;
-        const wrapped = function() {
-            const res = origRenderPlayers.apply(this, arguments);
-            requestAnimationFrame(window.enhanceSquadCards);
-            return res;
-        };
-        wrapped._proVisualWrapped = true;
-        window.renderPlayers = wrapped;
-    }
-
-    const sec = document.getElementById('players');
-    if (sec && typeof MutationObserver !== 'undefined') {
-        let rafId = null;
-        const obs = new MutationObserver(() => {
-            if (rafId) cancelAnimationFrame(rafId);
-            rafId = requestAnimationFrame(window.enhanceSquadCards);
-        });
-        obs.observe(sec, { childList: true, subtree: true });
-    }
-
-    requestAnimationFrame(window.enhanceSquadCards);
-};
-window.enhanceMatchCards = function() {
-    const sec = document.getElementById('matches');
-    if (!sec) return;
-
-    const mMap = new Map();
-    (window.matches || []).forEach(m => { if (m && m.id) mMap.set(m.id, m); });
-
-    sec.querySelectorAll('.grid > div').forEach(card => {
-        const detailBtn = card.querySelector('[onclick*="editMatch("]');
-        if (!detailBtn) return;
-
-        const attr = detailBtn.getAttribute('onclick') || '';
-        const matchIdRes = attr.match(/editMatch\(\s*['"]([^'"]+)['"]\s*\)/);
-        if (!matchIdRes) return;
-
-        const m = mMap.get(matchIdRes[1]);
-        if (!m) return;
-
-        const isFin = ['finished', 'forfait', 'archived'].includes(m.status);
-        const us = m.status === 'forfait' ? 3 : (parseInt(m.goalsUs) || 0);
-        const them = m.status === 'forfait' ? 0 : (parseInt(m.goalsThem) || 0);
-
-        let accent = '#0ea5e9'; // Próximo partido
-        if (m.status === 'forfait') accent = '#a855f7';
-        else if (isFin) {
-            if (us > them) accent = '#10b981';
-            else if (us < them) accent = '#ef4444';
-            else accent = '#f59e0b';
-        }
-
-        card.classList.add('nisus-match-pro-card');
-        card.style.setProperty('--match-accent', accent);
-
-        // Detectar la caja interna del marcador (la que contiene los escudos/uniformes SVG)
-        const svgEl = card.querySelector('svg');
-        const scoreBox = svgEl ? svgEl.closest('.rounded-xl, .rounded-2xl') : null;
-        if (scoreBox && scoreBox !== card && !scoreBox.dataset.proBound) {
-            scoreBox.dataset.proBound = '1';
-            scoreBox.classList.add('nisus-match-scoreboard');
-            scoreBox.title = 'Ver detalles y pizarra del partido';
-            scoreBox.addEventListener('click', (e) => {
-                if (e.target.closest('a, button')) return;
-                window.editMatch(m.id);
-            });
-        }
-    });
-};
-
-window.initMatchVisualCards = function() {
-    if (window._nisusMatchVisualReady) return;
-    window._nisusMatchVisualReady = true;
-
-    const oldCss = document.getElementById('nisus-match-visual-css');
-    if (oldCss) oldCss.remove();
-
-    const style = document.createElement('style');
-    style.id = 'nisus-match-visual-css';
-    style.textContent = `
-        .nisus-match-pro-card {
-            transition: transform 0.2s ease, box-shadow 0.22s ease, border-color 0.2s ease !important;
-        }
-        .nisus-match-pro-card:hover {
-            transform: translateY(-3px);
-            border-color: color-mix(in srgb, var(--match-accent, #0ea5e9) 45%, transparent) !important;
-            box-shadow: 0 14px 28px -14px color-mix(in srgb, var(--match-accent, #0ea5e9) 42%, rgba(15, 23, 42, 0.25)) !important;
-        }
-        .dark .nisus-match-pro-card:hover {
-            box-shadow: 0 14px 30px -12px color-mix(in srgb, var(--match-accent, #0ea5e9) 35%, rgba(0, 0, 0, 0.7)) !important;
-        }
-        .nisus-match-scoreboard {
-            cursor: pointer;
-            font-variant-numeric: tabular-nums;
-            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
-            transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.18s ease;
-        }
-        .dark .nisus-match-scoreboard {
-            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-        }
-        .nisus-match-pro-card:hover .nisus-match-scoreboard {
-            border-color: color-mix(in srgb, var(--match-accent, #0ea5e9) 35%, transparent);
-        }
-    `;
-    document.head.appendChild(style);
-
-    if (typeof window.renderMatches === 'function' && !window.renderMatches._proVisualWrapped) {
-        const origRenderMatches = window.renderMatches;
-        const wrapped = function() {
-            const res = origRenderMatches.apply(this, arguments);
-            requestAnimationFrame(window.enhanceMatchCards);
-            return res;
-        };
-        wrapped._proVisualWrapped = true;
-        window.renderMatches = wrapped;
-    }
-
-    const sec = document.getElementById('matches');
-    if (sec && typeof MutationObserver !== 'undefined') {
-        let rafId = null;
-        const obs = new MutationObserver(() => {
-            if (rafId) cancelAnimationFrame(rafId);
-            rafId = requestAnimationFrame(window.enhanceMatchCards);
-        });
-        obs.observe(sec, { childList: true, subtree: true });
-    }
-
-    requestAnimationFrame(window.enhanceMatchCards);
-};
-window.hideInitialSkeleton = function() {
-    const dash = document.getElementById('dashboard');
-    const skel = document.getElementById('nisus-initial-skeleton');
-    if (dash) dash.classList.remove('nisus-loading');
-    if (!skel) return;
-
-    skel.style.opacity = '0';
-    setTimeout(() => {
-        if (skel && skel.parentNode) skel.remove();
-        if (dash && !dash.classList.contains('hidden')) {
-            dash.classList.remove('nisus-tab-enter');
-            void dash.offsetWidth;
-            dash.classList.add('nisus-tab-enter');
-        }
-    }, 180);
-};
-
-window.initMotionAndSkeleton = function() {
-    if (window._nisusMotionReady) return;
-    window._nisusMotionReady = true;
-
-    // 1. Estilos de transiciones y efecto shimmer del Skeleton
-    if (!document.getElementById('nisus-motion-css')) {
-        const style = document.createElement('style');
-        style.id = 'nisus-motion-css';
-        style.textContent = `
-            @keyframes nisusTabFadeUp {
-                from { opacity: 0; transform: translateY(8px); }
-                to { opacity: 1; transform: translateY(0); }
-            }
-            .nisus-tab-enter {
-                animation: nisusTabFadeUp 0.22s cubic-bezier(0.16, 1, 0.3, 1);
-            }
-            @media (prefers-reduced-motion: reduce) {
-                .nisus-tab-enter { animation: none !important; }
-                .nisus-shimmer::after { animation: none !important; }
-            }
-            #dashboard.nisus-loading > :not(#nisus-initial-skeleton) {
-                display: none !important;
-            }
-            .nisus-shimmer {
-                position: relative;
-                overflow: hidden;
-            }
-            .nisus-shimmer::after {
-                content: '';
-                position: absolute;
-                inset: 0;
-                transform: translateX(-100%);
-                background: linear-gradient(90deg, transparent, rgba(255,255,255,0.45), transparent);
-                animation: nisusShimmerMove 1.35s infinite;
-            }
-            .dark .nisus-shimmer::after {
-                background: linear-gradient(90deg, transparent, rgba(255,255,255,0.08), transparent);
-            }
-            @keyframes nisusShimmerMove {
-                100% { transform: translateX(100%); }
-            }
-        `;
-        document.head.appendChild(style);
-    }
-
-    // 2. Transición suave al cambiar de pestaña
-    if (typeof window.showSection === 'function' && !window.showSection._transitionWrapped) {
-        const origShow = window.showSection;
-        const wrappedShow = function(sectionId) {
-            if (sectionId !== 'dashboard') window.hideInitialSkeleton();
-            const res = origShow.apply(this, arguments);
-            const target = document.getElementById(sectionId);
-            if (target && !target.classList.contains('hidden')) {
-                target.classList.remove('nisus-tab-enter');
-                void target.offsetWidth;
-                target.classList.add('nisus-tab-enter');
-                clearTimeout(target._tabAnimTimer);
-                target._tabAnimTimer = setTimeout(() => target.classList.remove('nisus-tab-enter'), 260);
-            }
-            return res;
-        };
-        wrappedShow._transitionWrapped = true;
-        window.showSection = wrappedShow;
-    }
-
-    // 3. Mostrar Skeleton inicial en el Inicio mientras cargan los datos
-    const hasData = (window.players && window.players.length > 0) || (window.matches && window.matches.length > 0);
-    const dash = document.getElementById('dashboard');
-    if (dash && !dash.classList.contains('hidden') && !hasData && !document.getElementById('nisus-initial-skeleton')) {
-        const skel = document.createElement('div');
-        skel.id = 'nisus-initial-skeleton';
-        skel.className = 'space-y-4 transition-opacity duration-200';
-        skel.setAttribute('aria-hidden', 'true');
-        skel.innerHTML = `
-            <div class="flex items-center justify-between pt-1">
-                <div class="space-y-2">
-                    <div class="h-6 w-36 rounded-lg bg-slate-200/80 dark:bg-slate-800 nisus-shimmer"></div>
-                    <div class="h-3.5 w-48 rounded-md bg-slate-200/70 dark:bg-slate-800/70 nisus-shimmer"></div>
-                </div>
-                <div class="h-8 w-24 rounded-full bg-slate-200/80 dark:bg-slate-800 nisus-shimmer"></div>
-            </div>
-
-            <div class="rounded-3xl p-6 bg-white/80 dark:bg-darkcard border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-5">
-                <div class="flex items-center justify-between">
-                    <div class="h-5 w-32 rounded-full bg-slate-200/80 dark:bg-slate-800 nisus-shimmer"></div>
-                    <div class="h-4 w-24 rounded-full bg-slate-200/70 dark:bg-slate-800/70 nisus-shimmer"></div>
-                </div>
-                <div class="flex items-center justify-around py-3">
-                    <div class="w-14 h-16 rounded-2xl bg-slate-200/80 dark:bg-slate-800 nisus-shimmer"></div>
-                    <div class="h-10 w-20 rounded-xl bg-slate-200/80 dark:bg-slate-800 nisus-shimmer"></div>
-                    <div class="w-14 h-16 rounded-2xl bg-slate-200/80 dark:bg-slate-800 nisus-shimmer"></div>
-                </div>
-                <div class="h-10 w-full rounded-xl bg-slate-200/70 dark:bg-slate-800/70 nisus-shimmer"></div>
-            </div>
-
-            <div class="flex items-center gap-2 overflow-hidden">
-                <div class="h-9 w-28 rounded-full bg-white/80 dark:bg-darkcard border border-slate-200/70 dark:border-slate-800 nisus-shimmer shrink-0"></div>
-                <div class="h-9 w-32 rounded-full bg-white/80 dark:bg-darkcard border border-slate-200/70 dark:border-slate-800 nisus-shimmer shrink-0"></div>
-                <div class="h-9 w-28 rounded-full bg-white/80 dark:bg-darkcard border border-slate-200/70 dark:border-slate-800 nisus-shimmer shrink-0"></div>
-                <div class="h-9 w-24 rounded-full bg-white/80 dark:bg-darkcard border border-slate-200/70 dark:border-slate-800 nisus-shimmer shrink-0"></div>
-            </div>
-
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <div class="h-24 rounded-2xl bg-white/80 dark:bg-darkcard border border-slate-200/70 dark:border-slate-800 nisus-shimmer"></div>
-                <div class="h-24 rounded-2xl bg-white/80 dark:bg-darkcard border border-slate-200/70 dark:border-slate-800 nisus-shimmer"></div>
-                <div class="h-24 rounded-2xl bg-white/80 dark:bg-darkcard border border-slate-200/70 dark:border-slate-800 nisus-shimmer"></div>
-                <div class="h-24 rounded-2xl bg-white/80 dark:bg-darkcard border border-slate-200/70 dark:border-slate-800 nisus-shimmer"></div>
-            </div>
-        `;
-        dash.classList.add('nisus-loading');
-        dash.prepend(skel);
-
-        // Ocultar automáticamente al primer render real del Inicio
-        if (typeof window.updateDashboard === 'function' && !window.updateDashboard._skelWrapped) {
-            const origDash = window.updateDashboard;
-            const wrappedDash = function() {
-                const r = origDash.apply(this, arguments);
-                window.hideInitialSkeleton();
-                return r;
-            };
-            wrappedDash._skelWrapped = true;
-            window.updateDashboard = wrappedDash;
-        }
-
-        // Respaldo de seguridad para nunca quedarse bloqueado si no hay red
-        setTimeout(window.hideInitialSkeleton, 3500);
-    }
-};
-window.updateGlassNavActive = function(sectionId) {
-    const bottomNav = document.querySelector('.nisus-glass-bottom-nav');
-    if (!bottomNav) return;
-
-    // Mapear vistas de detalle a su pestaña principal
-    const sectionMap = {
-        playerProfile: 'players',
-        'player-profile': 'players',
-        playerForm: 'players',
-        matchForm: 'matches'
-    };
-    const targetSec = sectionMap[sectionId] || sectionId || 'dashboard';
-
-    bottomNav.querySelectorAll('button[onclick*="showSection("], a[onclick*="showSection("]').forEach(btn => {
-        const attr = btn.getAttribute('onclick') || '';
-        const m = attr.match(/showSection\(\s*['"]([^'"]+)['"]\s*\)/);
-        const isActive = m && m[1] === targetSec;
-        btn.classList.toggle('nisus-nav-active', !!isActive);
-    });
-};
-
-window.initGlassNavigation = function() {
-    if (window._nisusGlassNavReady) return;
-    window._nisusGlassNavReady = true;
-
-    // 1. Estilos Glassmorphism e indicador activo
-    if (!document.getElementById('nisus-glass-nav-css')) {
-        const style = document.createElement('style');
-        style.id = 'nisus-glass-nav-css';
-        style.textContent = `
-            .nisus-glass-header {
-                background-color: rgba(15, 39, 64, 0.84) !important;
-                backdrop-filter: blur(14px) saturate(165%) !important;
-                -webkit-backdrop-filter: blur(14px) saturate(165%) !important;
-                border-bottom: 1px solid rgba(255, 255, 255, 0.12) !important;
-                box-shadow: 0 8px 24px -16px rgba(2, 6, 23, 0.55) !important;
-                transition: background-color 0.2s ease, box-shadow 0.2s ease;
-            }
-            .dark .nisus-glass-header {
-                background-color: rgba(10, 18, 34, 0.82) !important;
-                border-bottom-color: rgba(148, 163, 184, 0.14) !important;
-            }
-            .nisus-glass-bottom-nav {
-                background-color: rgba(255, 255, 255, 0.82) !important;
-                backdrop-filter: blur(16px) saturate(180%) !important;
-                -webkit-backdrop-filter: blur(16px) saturate(180%) !important;
-                border-top: 1px solid rgba(148, 163, 184, 0.22) !important;
-                box-shadow: 0 -8px 24px -16px rgba(15, 23, 42, 0.22) !important;
-            }
-            .dark .nisus-glass-bottom-nav {
-                background-color: rgba(15, 23, 42, 0.84) !important;
-                border-top-color: rgba(148, 163, 184, 0.14) !important;
-                box-shadow: 0 -8px 24px -14px rgba(0, 0, 0, 0.65) !important;
-            }
-            .nisus-glass-bottom-nav button,
-            .nisus-glass-bottom-nav a {
-                position: relative;
-                border-radius: 0.85rem;
-                transition: background-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
-            }
-            .nisus-glass-bottom-nav .nisus-nav-active {
-                background-color: rgba(2, 132, 199, 0.12) !important;
-                color: #0284c7 !important;
-            }
-            .dark .nisus-glass-bottom-nav .nisus-nav-active {
-                background-color: rgba(56, 189, 248, 0.16) !important;
-                color: #38bdf8 !important;
-            }
-            .nisus-glass-bottom-nav .nisus-nav-active::before {
-                content: '';
-                position: absolute;
-                top: 2px;
-                left: 50%;
-                transform: translateX(-50%);
-                width: 24px;
-                height: 3px;
-                border-radius: 9999px;
-                background: currentColor;
-            }
-            .nisus-glass-bottom-nav .nisus-nav-active i {
-                transform: translateY(-1px) scale(1.06);
-                transition: transform 0.2s ease;
-            }
-        `;
-        document.head.appendChild(style);
-    }
-
-    // 2. Detectar barra superior y barra inferior móvil
-    const topBar = document.querySelector('header, nav.sticky.top-0, nav.fixed.top-0');
-    if (topBar) topBar.classList.add('nisus-glass-header');
-
-    const bottomCandidates = Array.from(document.querySelectorAll('nav, div')).filter(el => {
-        const cls = el.className || '';
-        return typeof cls === 'string' && cls.includes('fixed') && cls.includes('bottom-0') && el.querySelector('[onclick*="showSection("]');
-    });
-    bottomCandidates.forEach(nav => nav.classList.add('nisus-glass-bottom-nav'));
-
-    // 3. Sincronizar indicador activo al cambiar de pestaña
-    if (typeof window.showSection === 'function' && !window.showSection._glassNavWrapped) {
-        const origShow = window.showSection;
-        const wrappedShow = function(sectionId) {
-            const res = origShow.apply(this, arguments);
-            window.updateGlassNavActive(sectionId);
-            return res;
-        };
-        wrappedShow._glassNavWrapped = true;
-        window.showSection = wrappedShow;
-    }
-
-    const visibleSec = Array.from(document.querySelectorAll('section[id]')).find(s => !s.classList.contains('hidden'));
-    window.updateGlassNavActive(visibleSec ? visibleSec.id : 'dashboard');
-};
 window.clearSectionSearch = function(sectionId) {
     const sec = document.getElementById(sectionId);
     if (!sec) return;
@@ -7121,10 +6613,7 @@ if (typeof window.initGlobalSearch === 'function') window.initGlobalSearch();
 if (typeof window.initScrollUX === 'function') window.initScrollUX();
 if (typeof window.initSquadVisualCards === 'function') window.initSquadVisualCards();
 if (typeof window.initMatchVisualCards === 'function') window.initMatchVisualCards();
-if (typeof window.initGlassNavigation === 'function') window.initGlassNavigation();
-if (typeof window.initEmptyStates === 'function') window.initEmptyStates();
-if (typeof window.initProfileNavigation === 'function') window.initProfileNavigation();
-if (typeof window.initFormGuardAndNetwork === 'function') window.initFormGuardAndNetwork();    
+if (typeof window.initGlassNavigation === 'function') window.initGlassNavigation();    
 document.addEventListener('mousemove', window.dragMove);
 document.addEventListener('mouseup', window.dragEnd);
 const p = document.getElementById('tactical-pitch');
