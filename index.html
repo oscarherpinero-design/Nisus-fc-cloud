@@ -611,6 +611,8 @@
             <button onclick="window.showSection('stats')" id="nav-side-stats" class="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold text-left transition-colors"><i class="fas fa-trophy w-5 text-lg"></i> Estadísticas</button>
             <button onclick="window.showSection('finances')" id="nav-side-finances" class="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold text-left transition-colors"><i class="fas fa-wallet w-5 text-lg"></i> <span>Finanzas</span><span id="nav-fin-badge" class="admin-only hidden ml-auto bg-red-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full shadow-sm">0</span></button>
             <button onclick="window.showSection('inventory')" id="nav-side-inventory" class="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold text-left transition-colors"><i class="fas fa-box-open w-5 text-lg"></i> Utilería</button>
+            <div class="my-2 border-t border-slate-100 dark:border-slate-800"></div>
+            <button onclick="window.openHelpModal()" class="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-900/20 font-bold text-left transition-colors"><i class="fas fa-book-open w-5 text-lg"></i> Guía del Jugador</button>
         </nav>
         
         <div class="p-5 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex flex-col gap-3">
@@ -811,7 +813,13 @@
         <section id="finances" class="hidden space-y-6">
             <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-2">
                 <div><h2 class="text-3xl font-black text-slate-900 dark:text-white tracking-tight">Finanzas</h2><p class="text-slate-500 dark:text-slate-400 text-sm mt-1 font-medium">Control financiero y tesorería</p></div>
-                <button type="button" onclick="window.openReportPaymentModal()" class="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-3 rounded-xl font-bold transition flex items-center justify-center gap-2 shadow-sm"><i class="fas fa-hand-holding-dollar"></i> Pagar</button>
+                <div class="flex items-center gap-2 w-full sm:w-auto">
+                    <button type="button" onclick="window.openHelpModal('pago')" class="px-4 py-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-brand-50 dark:hover:bg-brand-900/30 text-slate-600 dark:text-slate-300 hover:text-brand-600 dark:hover:text-brand-400 font-bold text-sm transition flex items-center justify-center gap-1.5 shrink-0 border border-slate-200 dark:border-slate-700" title="Ver paso a paso para reportar un pago">
+                        <i class="fas fa-question-circle text-brand-500"></i>
+                        <span>¿Cómo pagar?</span>
+                    </button>
+                    <button type="button" onclick="window.openReportPaymentModal()" class="flex-1 sm:flex-none bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-3 rounded-xl font-bold transition flex items-center justify-center gap-2 shadow-sm"><i class="fas fa-hand-holding-dollar"></i> Pagar</button>
+                </div>
             </div>
 
             <div id="pending-reports-panel" class="admin-only hidden bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/50 rounded-2xl p-5 space-y-3 shadow-sm">
@@ -1501,6 +1509,10 @@
                 <button type="button" onclick="document.getElementById('modal-report-payment').classList.add('hidden')" class="text-slate-400 hover:text-red-500 w-8 h-8 flex items-center justify-center rounded-full bg-white dark:bg-slate-800 shadow-sm transition"><i class="fas fa-times"></i></button>
             </div>
             <form id="report-payment-form" onsubmit="window.submitPaymentReport(event)" class="p-6 space-y-4 overflow-y-auto custom-scroll">
+                <button type="button" onclick="window.openHelpModal('pago')" class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-brand-50/80 dark:bg-brand-900/20 border border-brand-200/70 dark:border-brand-800/40 text-left text-xs font-bold text-brand-700 dark:text-brand-300 hover:bg-brand-100 dark:hover:bg-brand-900/35 transition">
+                    <span class="flex items-center gap-2"><i class="fas fa-info-circle text-brand-500"></i> ¿Primera vez reportando un pago? Ver paso a paso</span>
+                    <i class="fas fa-chevron-right text-[10px] opacity-70"></i>
+                </button>
                 <div>
                     <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">Jugador *</label>
                     <select id="rp-player" onchange="window.handleReportPlayerChange()" required class="public-filter input-premium py-2.5 text-sm"></select>
@@ -1563,5 +1575,162 @@
             </form>
         </div>
     </div>
+ <!-- Modal Guía del Jugador (Centro de Ayuda) -->
+    <div id="modal-help-guide" onclick="if(event.target===this) window.closeHelpModal()" class="hidden fixed inset-0 z-[110] flex items-center justify-center bg-slate-900/80 backdrop-blur-sm p-4 modal-animate">
+        <div class="bg-white dark:bg-darkcard w-full max-w-lg rounded-3xl overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col max-h-[88vh]">
+            <div class="p-5 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 shrink-0 space-y-3">
+                <div class="flex justify-between items-center gap-3">
+                    <div>
+                        <h3 class="font-black text-slate-900 dark:text-white text-lg flex items-center gap-2">
+                            <i class="fas fa-book-open text-brand-500"></i> Guía del Jugador
+                        </h3>
+                        <p class="text-[11px] text-slate-500 font-medium">Tutoriales rápidos para usar NISUS FC</p>
+                    </div>
+                    <button type="button" onclick="window.closeHelpModal()" class="text-slate-400 hover:text-red-500 w-8 h-8 flex items-center justify-center rounded-full bg-white dark:bg-slate-800 shadow-sm transition">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                <div class="relative">
+                    <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs pointer-events-none"></i>
+                    <input type="text" id="help-search" oninput="window.filterHelpGuides()" placeholder="Buscar: pago, deuda, recibo, instalar, ficha..." class="public-filter input-premium !pl-9 py-2.5 text-xs w-full bg-white dark:bg-slate-800">
+                </div>
+            </div>
+
+            <div id="help-guides-list" class="p-4 space-y-2.5 overflow-y-auto custom-scroll flex-1">
+
+                <!-- 1. Cómo reportar un pago -->
+                <details data-guide-id="pago" data-keywords="pago pagar reportar pago movil bcv bolivares efectivo referencia comprobante captura" class="help-guide-item group rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-900/40 overflow-hidden">
+                    <summary class="flex items-center justify-between gap-3 p-4 cursor-pointer list-none select-none font-black text-sm text-slate-800 dark:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800/60 transition">
+                        <span class="flex items-center gap-3">
+                            <span class="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0"><i class="fas fa-hand-holding-dollar"></i></span>
+                            <span>Cómo reportar un pago</span>
+                        </span>
+                        <i class="fas fa-chevron-down text-xs text-slate-400 transition-transform duration-200 group-open:rotate-180"></i>
+                    </summary>
+                    <div class="px-4 pb-4 pt-1 text-xs text-slate-600 dark:text-slate-300 space-y-2.5 border-t border-slate-200/60 dark:border-slate-800">
+                        <ol class="list-decimal pl-5 space-y-1.5 leading-relaxed">
+                            <li>Entra en <strong>Finanzas</strong> y toca el botón verde <strong>Pagar</strong> (o desde tu <strong>Perfil 360 → Tesorería</strong>).</li>
+                            <li>Selecciona tu <strong>nombre</strong> y la <strong>deuda</strong> que vas a cancelar; el monto en USD se cargará solo.</li>
+                            <li>Si eliges <strong>Pago Móvil</strong>, la app calcula el monto exacto en Bolívares con tasa oficial BCV. Usa <strong>Copiar Bs</strong> y <strong>Copiar Datos</strong> para transferir sin errores.</li>
+                            <li>Coloca el <strong>número de referencia</strong>, adjunta la <strong>captura del comprobante</strong> y toca <strong>Enviar Pago</strong>.</li>
+                        </ol>
+                        <p class="text-[11px] bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/40 rounded-xl p-2.5 font-medium">
+                            <i class="fas fa-clock mr-1"></i> Tu pago quedará pendiente hasta que el administrador lo verifique y apruebe en tesorería.
+                        </p>
+                        <button type="button" onclick="window.closeHelpModal(); if(document.getElementById('modal-report-payment').classList.contains('hidden')) window.openReportPaymentModal();" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs transition flex items-center justify-center gap-2 shadow-sm">
+                            <i class="fas fa-paper-plane"></i> Ir a Reportar Pago
+                        </button>
+                    </div>
+                </details>
+
+                <!-- 2. Ver deudas y descargar recibos -->
+                <details data-guide-id="deudas" data-keywords="deuda deudas saldo mora plazo recibo comprobante descargar historial tesoreria" class="help-guide-item group rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-900/40 overflow-hidden">
+                    <summary class="flex items-center justify-between gap-3 p-4 cursor-pointer list-none select-none font-black text-sm text-slate-800 dark:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800/60 transition">
+                        <span class="flex items-center gap-3">
+                            <span class="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0"><i class="fas fa-file-invoice-dollar"></i></span>
+                            <span>Ver mis deudas y descargar recibos</span>
+                        </span>
+                        <i class="fas fa-chevron-down text-xs text-slate-400 transition-transform duration-200 group-open:rotate-180"></i>
+                    </summary>
+                    <div class="px-4 pb-4 pt-1 text-xs text-slate-600 dark:text-slate-300 space-y-2.5 border-t border-slate-200/60 dark:border-slate-800">
+                        <ol class="list-decimal pl-5 space-y-1.5 leading-relaxed">
+                            <li>En <strong>Finanzas → Por Cobrar</strong>, toca tu nombre para desplegar el detalle exacto de cada cuota, arbitraje o multa pendiente.</li>
+                            <li>Para ver tus pagos ya aprobados, abre tu <strong>Perfil 360</strong> (en <em>Plantilla</em>) y entra a la pestaña <strong>Tesorería</strong>.</li>
+                            <li>Toca el ícono azul de recibo (<i class="fas fa-file-invoice-dollar text-brand-500"></i>) junto a cualquier pago para previsualizar y <strong>descargar tu comprobante en PNG</strong>.</li>
+                        </ol>
+                        <button type="button" onclick="window.closeHelpModal(); window.showSection('finances');" class="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-black text-xs transition flex items-center justify-center gap-2 shadow-sm">
+                            <i class="fas fa-wallet"></i> Abrir Finanzas
+                        </button>
+                    </div>
+                </details>
+
+                <!-- 3. Instalar la App en el celular -->
+                <details data-guide-id="instalar" data-keywords="instalar app telefono celular iphone ios safari android chrome pantalla inicio pwa" class="help-guide-item group rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-900/40 overflow-hidden">
+                    <summary class="flex items-center justify-between gap-3 p-4 cursor-pointer list-none select-none font-black text-sm text-slate-800 dark:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800/60 transition">
+                        <span class="flex items-center gap-3">
+                            <span class="w-8 h-8 rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0"><i class="fas fa-mobile-alt"></i></span>
+                            <span>Instalar NISUS FC en tu celular</span>
+                        </span>
+                        <i class="fas fa-chevron-down text-xs text-slate-400 transition-transform duration-200 group-open:rotate-180"></i>
+                    </summary>
+                    <div class="px-4 pb-4 pt-1 text-xs text-slate-600 dark:text-slate-300 space-y-2.5 border-t border-slate-200/60 dark:border-slate-800">
+                        <div class="p-2.5 rounded-xl bg-white dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700">
+                            <p class="font-black text-slate-800 dark:text-white mb-1"><i class="fab fa-apple mr-1.5"></i>En iPhone (Safari)</p>
+                            <p class="leading-relaxed">Toca el botón <strong>Compartir</strong> (cuadro con flecha hacia arriba abajo) y elige <strong>"Agregar a inicio"</strong>.</p>
+                        </div>
+                        <div class="p-2.5 rounded-xl bg-white dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700">
+                            <p class="font-black text-slate-800 dark:text-white mb-1"><i class="fab fa-android text-emerald-500 mr-1.5"></i>En Android (Chrome)</p>
+                            <p class="leading-relaxed">Abre el menú lateral (<strong>☰</strong>) y toca <strong>Instalar App</strong>, o en los 3 puntos de Chrome selecciona <strong>"Instalar aplicación"</strong>.</p>
+                        </div>
+                    </div>
+                </details>
+
+                <!-- 4. Partidos, mapa y pizarra -->
+                <details data-guide-id="partidos" data-keywords="partido partidos proximo hora mapa ubicacion pizarra alineacion titular eventos goles" class="help-guide-item group rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-900/40 overflow-hidden">
+                    <summary class="flex items-center justify-between gap-3 p-4 cursor-pointer list-none select-none font-black text-sm text-slate-800 dark:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800/60 transition">
+                        <span class="flex items-center gap-3">
+                            <span class="w-8 h-8 rounded-xl bg-brand-500/15 text-brand-600 dark:text-brand-400 flex items-center justify-center shrink-0"><i class="fas fa-futbol"></i></span>
+                            <span>Próximo partido, mapa y alineación</span>
+                        </span>
+                        <i class="fas fa-chevron-down text-xs text-slate-400 transition-transform duration-200 group-open:rotate-180"></i>
+                    </summary>
+                    <div class="px-4 pb-4 pt-1 text-xs text-slate-600 dark:text-slate-300 space-y-2.5 border-t border-slate-200/60 dark:border-slate-800">
+                        <ol class="list-decimal pl-5 space-y-1.5 leading-relaxed">
+                            <li>En el <strong>Inicio</strong> verás la cuenta regresiva, fecha, hora y el botón <strong>Abrir Mapa</strong> para llegar a la cancha.</li>
+                            <li>En <strong>Partidos</strong>, toca directamente el marcador o <strong>Detalles</strong> para ver la pizarra táctica, convocados, capitán y eventos minuto a minuto.</li>
+                            <li>Usa el botón <strong>Compartir</strong> en partidos finalizados para descargar la imagen oficial del resultado.</li>
+                        </ol>
+                        <button type="button" onclick="window.closeHelpModal(); window.showSection('matches');" class="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-black text-xs transition flex items-center justify-center gap-2 shadow-sm">
+                            <i class="fas fa-calendar-alt"></i> Ver Partidos
+                        </button>
+                    </div>
+                </details>
+
+                <!-- 5. Perfil 360 y Ficha Oficial -->
+                <details data-guide-id="perfil" data-keywords="perfil 360 ficha tarjeta descargar estadisticas insignias radar foto plantilla" class="help-guide-item group rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-900/40 overflow-hidden">
+                    <summary class="flex items-center justify-between gap-3 p-4 cursor-pointer list-none select-none font-black text-sm text-slate-800 dark:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800/60 transition">
+                        <span class="flex items-center gap-3">
+                            <span class="w-8 h-8 rounded-xl bg-purple-500/15 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0"><i class="fas fa-id-card"></i></span>
+                            <span>Tu Perfil 360 y Ficha Social</span>
+                        </span>
+                        <i class="fas fa-chevron-down text-xs text-slate-400 transition-transform duration-200 group-open:rotate-180"></i>
+                    </summary>
+                    <div class="px-4 pb-4 pt-1 text-xs text-slate-600 dark:text-slate-300 space-y-2.5 border-t border-slate-200/60 dark:border-slate-800">
+                        <ol class="list-decimal pl-5 space-y-1.5 leading-relaxed">
+                            <li>En <strong>Plantilla</strong>, toca tu tarjeta para abrir tu <strong>Perfil 360</strong> con tu radar, goles, asistencias e insignias desbloqueadas.</li>
+                            <li>Usa las flechas <strong>Anterior / Siguiente</strong> arriba del perfil para recorrer a tus compañeros sin salir.</li>
+                            <li>Entra a la pestaña <strong>Ficha Social</strong> y toca <strong>Descargar Ficha</strong> para guardar tu tarjeta oficial del club.</li>
+                        </ol>
+                        <button type="button" onclick="window.closeHelpModal(); window.showSection('players');" class="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-black text-xs transition flex items-center justify-center gap-2 shadow-sm">
+                            <i class="fas fa-users"></i> Ir a Plantilla
+                        </button>
+                    </div>
+                </details>
+
+                <!-- 6. Tarjetas y Sanciones -->
+                <details data-guide-id="disciplina" data-keywords="tarjeta amarilla roja sancion sancionado apercibido semaforo disciplina lesion disponible" class="help-guide-item group rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-900/40 overflow-hidden">
+                    <summary class="flex items-center justify-between gap-3 p-4 cursor-pointer list-none select-none font-black text-sm text-slate-800 dark:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800/60 transition">
+                        <span class="flex items-center gap-3">
+                            <span class="w-8 h-8 rounded-xl bg-red-500/15 text-red-500 flex items-center justify-center shrink-0"><i class="fas fa-traffic-light"></i></span>
+                            <span>Tarjetas, sanciones y disponibilidad</span>
+                        </span>
+                        <i class="fas fa-chevron-down text-xs text-slate-400 transition-transform duration-200 group-open:rotate-180"></i>
+                    </summary>
+                    <div class="px-4 pb-4 pt-1 text-xs text-slate-600 dark:text-slate-300 space-y-2.5 border-t border-slate-200/60 dark:border-slate-800">
+                        <ul class="list-disc pl-5 space-y-1.5 leading-relaxed">
+                            <li><strong>Acumulación:</strong> 3 tarjetas amarillas en un mismo torneo equivalen a 1 partido de suspensión automática.</li>
+                            <li><strong>Roja o doble amarilla:</strong> Aplica 1 partido de suspensión y genera multa automática en tesorería.</li>
+                            <li>Puedes consultar quién está apercibido o sancionado en <strong>Estadísticas → Disciplina</strong>.</li>
+                        </ul>
+                        <button type="button" onclick="window.closeHelpModal(); window.showSection('stats'); if(typeof window.switchStatsTab==='function') window.switchStatsTab('disciplina');" class="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-black text-xs transition flex items-center justify-center gap-2 shadow-sm">
+                            <i class="fas fa-traffic-light"></i> Ver Semáforo Disciplinario
+                        </button>
+                    </div>
+                </details>
+
+                <p id="help-empty-msg" class="hidden text-center text-xs font-bold text-slate-400 py-8">No se encontraron guías para esa búsqueda.</p>
+            </div>
+        </div>
+    </div>   
 </body>
 </html>
