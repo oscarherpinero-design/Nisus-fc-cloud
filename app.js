@@ -6601,6 +6601,63 @@ window.initFormGuardAndNetwork = function() {
     window.addEventListener('online', () => syncNetworkUI(true));
     syncNetworkUI(false);
 };
+window.openHelpModal = function(guideId = '') {
+    const sideMenu = document.getElementById('side-menu');
+    if (sideMenu && !sideMenu.classList.contains('-translate-x-full') && typeof window.toggleMenu === 'function') {
+        window.toggleMenu();
+    }
+
+    const modal = document.getElementById('modal-help-guide');
+    if (!modal) return;
+
+    const search = document.getElementById('help-search');
+    if (search) search.value = '';
+    const emptyMsg = document.getElementById('help-empty-msg');
+    if (emptyMsg) emptyMsg.classList.add('hidden');
+
+    let targetEl = null;
+    modal.querySelectorAll('.help-guide-item').forEach((item, idx) => {
+        item.classList.remove('hidden');
+        const shouldOpen = guideId ? item.dataset.guideId === guideId : idx === 0;
+        item.open = shouldOpen;
+        if (shouldOpen) targetEl = item;
+    });
+
+    modal.classList.remove('hidden');
+    if (targetEl) {
+        requestAnimationFrame(() => targetEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+    }
+};
+
+window.closeHelpModal = function() {
+    const modal = document.getElementById('modal-help-guide');
+    if (modal) modal.classList.add('hidden');
+};
+
+window.filterHelpGuides = function() {
+    const q = (document.getElementById('help-search')?.value || '')
+        .trim()
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+
+    let visible = 0;
+    document.querySelectorAll('#help-guides-list .help-guide-item').forEach(item => {
+        const hay = `${item.dataset.keywords || ''} ${item.textContent || ''}`
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '');
+        const match = !q || hay.includes(q);
+        item.classList.toggle('hidden', !match);
+        if (match) {
+            visible++;
+            if (q) item.open = true;
+        }
+    });
+
+    const emptyMsg = document.getElementById('help-empty-msg');
+    if (emptyMsg) emptyMsg.classList.toggle('hidden', visible > 0);
+};
 window.initApp = async function() {
 if (typeof window.initMotionAndSkeleton === 'function') window.initMotionAndSkeleton();
 if(window.appInitialized) return; window.appInitialized = true;
