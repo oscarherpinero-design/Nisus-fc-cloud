@@ -7018,15 +7018,16 @@ window.handleReportPlayerChange = function() {
     }
     const dData = window.getPlayerDebts(playerId);
     if (dData.debts.length === 0) {
-        debtSel.innerHTML = '<option value="">Pago por adelantado / Colaboración</option>';
+        debtSel.innerHTML = '<option value="__general__">Pago por adelantado / Colaboración</option>';
         amtInput.value = '';
     } else {
-        debtSel.innerHTML = `<option value="">Abono general a mi cuenta (Total: $${dData.total.toFixed(2)})</option>` +
+        debtSel.innerHTML = `<option value="">Selecciona cuenta a pagar...</option>` +
             dData.debts.map(d => {
                 const tag = window.getEffectiveDebtRateType(d) === 'usd' ? 'BCV $' : 'BCV €';
                 return `<option value="${d.id}">${d.desc} - $${d.amount.toFixed(2)} (${tag})</option>`;
-            }).join('');
-        amtInput.value = dData.total.toFixed(2);
+            }).join('') +
+            `<option value="__general__">Abono general a mi cuenta (Total: $${dData.total.toFixed(2)})</option>`;
+        amtInput.value = '';
     }
     window.updateReportBsPreview();
 };
@@ -7038,7 +7039,9 @@ window.handleReportDebtChange = function() {
     if (!playerId) return;
     const dData = window.getPlayerDebts(playerId);
     if (!debtId) {
-        if (dData.total > 0.01) amtInput.value = dData.total.toFixed(2);
+        amtInput.value = '';
+    } else if (debtId === '__general__') {
+        amtInput.value = dData.total > 0.01 ? dData.total.toFixed(2) : '';
     } else {
         const found = dData.debts.find(d => d.id === debtId);
         if (found) amtInput.value = found.amount.toFixed(2);
@@ -7052,6 +7055,10 @@ window.submitPaymentReport = async function(e) {
     const p = (window.players || []).find(x => x && x.id === playerId);
     if (!p) return window.showToast('Selecciona tu nombre', true);
 
+    const debtSel = document.getElementById('rp-debt');
+    const selectedDebtVal = debtSel.value;
+    if (!selectedDebtVal) return window.showToast('Selecciona la cuenta a pagar', true);
+
     const amount = parseFloat(document.getElementById('rp-amount').value);
     if (isNaN(amount) || amount <= 0) return window.showToast('Ingresa un monto válido en USD', true);
 
@@ -7060,9 +7067,11 @@ window.submitPaymentReport = async function(e) {
     if (method === 'Pago Móvil' && !reference) return window.showToast('Ingresa el número de referencia del Pago Móvil', true);
     if (method === 'Pago Móvil' && !window._pendingProofBlob) return window.showToast('Adjunta la imagen del comprobante', true);
 
-    const debtSel = document.getElementById('rp-debt');
-    const specificDebtId = debtSel.value || '';
-    const debtLabel = specificDebtId ? debtSel.options[debtSel.selectedIndex].text.split(' - $')[0] : 'Abono general a cuenta';
+    const isGeneral = selectedDebtVal === '__general__';
+    const specificDebtId = isGeneral ? '' : selectedDebtVal;
+    const debtLabel = isGeneral
+        ? 'Abono general a cuenta'
+        : debtSel.options[debtSel.selectedIndex].text.split(' - $')[0];
 
     const btn = document.getElementById('btn-submit-report');
     btn.disabled = true; btn.textContent = 'Enviando...';
@@ -7229,7 +7238,9 @@ window.openProofViewer = function(reportId) {
 };
 
 window.renderPendingPaymentReports = function() {
-    const reports = (window.paymentReports || []).filter(r => r && r.status === 'pending').sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    const reports = (window.paymentReports || [])
+        .filter(r => r && r.status === 'pending')
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     const badge = document.getElementById('nav-fin-badge');
     const panel = document.getElementById('pending-reports-panel');
     const countEl = document.getElementById('pending-reports-count');
@@ -7249,33 +7260,39 @@ window.renderPendingPaymentReports = function() {
 
     if (reports.length === 0) {
         panel.classList.add('hidden');
+        panel.removeAttribute('open');
         listEl.innerHTML = '';
         return;
     }
 
     panel.classList.remove('hidden');
     if (countEl) countEl.textContent = reports.length;
+    listEl.className = 'space-y-2';
 
     listEl.innerHTML = reports.map(r => {
-        const dStr = r.date && r.date.includes('-') ? new Date(r.date + 'T12:00:00').toLocaleDateString('es-ES', { day: '2-digit', month: 'short' }) : 'Hoy';
+        const dStr = r.date && r.date.includes('-')
+            ? new Date(r.date + 'T12:00:00').toLocaleDateString('es-ES', { day: '2-digit', month: 'short' })
+            : 'Hoy';
         const refTxt = r.method === 'Pago Móvil' ? ` · Ref: <strong>${r.reference || 'N/A'}</strong>` : '';
-        const proofHtml = r.proofUrl
-            ? `<button type="button" onclick="window.openProofViewer('${r.id}')" class="mt-2 inline-flex items-center gap-2 bg-slate-100 dark:bg-slate-800 hover:bg-brand-50 dark:hover:bg-brand-900/30 text-brand-700 dark:text-brand-300 px-3 py-1.5 rounded-lg text-[11px] font-bold transition"><i class="fas fa-image"></i> Ver comprobante</button>`
+        const bsTxt = r.bsInfo ? ` · <span class="text-sky-600 dark:text-sky-400 font-bold">${r.bsInfo}</span>` : '';
+        const proofBtn = r.proofUrl
+            ? `<button type="button" onclick="window.openProofViewer('${r.id}')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-brand-50 dark:hover:bg-brand-900/30 text-brand-700 dark:text-brand-300 text-[11px] font-bold transition flex items-center gap-1" title="Ver comprobante"><i class="fas fa-image"></i><span class="hidden sm:inline">Foto</span></button>`
             : '';
+
         return `
-            <div class="bg-white dark:bg-darkcard rounded-xl p-4 border border-amber-200 dark:border-slate-700 shadow-sm flex flex-col justify-between gap-3">
-                <div class="flex justify-between items-start gap-2">
-                    <div class="min-w-0">
+            <div class="bg-white dark:bg-darkcard rounded-xl px-3.5 py-2.5 border border-amber-200/80 dark:border-slate-700 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between sm:justify-start gap-2">
                         <p class="font-black text-slate-900 dark:text-white text-sm truncate">${r.playerName || 'Jugador'}</p>
-                        <p class="text-[11px] font-bold text-brand-600 dark:text-brand-400 truncate">${r.debtLabel || 'Abono a cuenta'}</p>
-                        <p class="text-[11px] text-slate-500 mt-1"><span class="font-bold text-slate-700 dark:text-slate-300">${r.method || 'Efectivo ($)'}</span>${refTxt} · <span class="text-[10px] text-slate-400">${dStr}</span></p>
-                        ${proofHtml}
+                        <span class="font-black text-sm text-emerald-600 dark:text-emerald-400 shrink-0">$${Number(r.amount || 0).toFixed(2)}</span>
                     </div>
-                    <span class="font-black text-lg text-emerald-600 dark:text-emerald-400 shrink-0">$${Number(r.amount || 0).toFixed(2)}</span>
+                    <p class="text-[11px] font-bold text-brand-600 dark:text-brand-400 truncate">${r.debtLabel || 'Abono a cuenta'}</p>
+                    <p class="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5"><span class="font-bold text-slate-700 dark:text-slate-300">${r.method || 'Efectivo ($)'}</span>${refTxt}${bsTxt} · ${dStr}</p>
                 </div>
-                <div class="flex gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                    <button type="button" onclick="window.approvePaymentReport('${r.id}')" class="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white py-2 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-sm"><i class="fas fa-check"></i> Aprobar</button>
-                    <button type="button" onclick="window.rejectPaymentReport('${r.id}')" class="px-3 bg-red-50 dark:bg-red-900/20 hover:bg-red-100 text-red-500 py-2 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1" title="Rechazar"><i class="fas fa-times"></i> Rechazar</button>
+                <div class="flex items-center gap-1.5 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100 dark:border-slate-800">
+                    ${proofBtn}
+                    <button type="button" onclick="window.approvePaymentReport('${r.id}')" class="flex-1 sm:flex-none px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold transition flex items-center justify-center gap-1 shadow-sm"><i class="fas fa-check"></i> Aprobar</button>
+                    <button type="button" onclick="window.rejectPaymentReport('${r.id}')" class="px-2.5 py-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 hover:bg-red-100 text-red-500 text-[11px] font-bold transition flex items-center justify-center" title="Rechazar"><i class="fas fa-times"></i></button>
                 </div>
             </div>`;
     }).join('');
