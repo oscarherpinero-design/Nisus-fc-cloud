@@ -1055,16 +1055,19 @@ window.renderProfileFinanzas = function(p) {
             ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'
             : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400';
 
+    const totalSym = typeof window.getDebtsListSymbol === 'function' ? window.getDebtsListSymbol(dData.debts) : '$';
+    const pendingReps = typeof window.getPendingReportsForPlayer === 'function' ? window.getPendingReportsForPlayer(p.id) : [];
+    const pendingSum = pendingReps.reduce((s, r) => s + (parseFloat(r.amount) || 0), 0);
+
     const badgeEl = document.getElementById('pp-debt-badge');
     if (badgeEl) {
         badgeEl.className = `px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${badgeColors}`;
-        badgeEl.innerHTML = dData.total > 0.01 ? `${mor.label}: $${dData.total.toFixed(2)}` : `<i class="fas fa-check-circle mr-1"></i>Al Día ($0.00)`;
+        badgeEl.innerHTML = dData.total > 0.01 ? `${mor.label}: ${totalSym}${dData.total.toFixed(2)}` : `<i class="fas fa-check-circle mr-1"></i>Al Día ($0.00)`;
     }
 
     const listEl = document.getElementById('pp-finances-list');
     if (!listEl) return;
 
-    // Barra rápida de Reportar Pago cuando el jugador tiene deuda pendiente
     const tableAnchor = listEl.closest('.overflow-x-auto') || listEl.closest('table');
     if (tableAnchor && tableAnchor.parentNode) {
         let reportBar = document.getElementById('pp-report-payment-bar');
@@ -1079,13 +1082,17 @@ window.renderProfileFinanzas = function(p) {
             const adminPayBtn = window.isAdmin
                 ? `<button type="button" onclick="window.openPaySpecific('${p.id}')" class="admin-only px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-black transition shadow-sm flex items-center gap-1.5"><i class="fas fa-cash-register"></i> Cobrar</button>`
                 : '';
+            const revPill = pendingReps.length > 0
+                ? `<span class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-sky-100 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 text-[10px] font-black">⏳ En revisión (${totalSym}${pendingSum.toFixed(2)})</span>`
+                : '';
             reportBar.className = `mb-4 p-3.5 rounded-2xl border flex flex-wrap items-center justify-between gap-3 ${isMora ? 'bg-red-50/80 dark:bg-red-900/20 border-red-200 dark:border-red-800/50' : 'bg-amber-50/80 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800/50'}`;
             reportBar.innerHTML = `
                 <div class="min-w-0">
                     <p class="text-xs font-black ${isMora ? 'text-red-700 dark:text-red-300' : 'text-amber-800 dark:text-amber-300'}">
-                        Saldo pendiente: <span class="text-sm">$${dData.total.toFixed(2)}</span>
+                        Saldo pendiente: <span class="text-sm">${totalSym}${dData.total.toFixed(2)}</span>
                     </p>
                     <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Reporta tu Pago Móvil o Efectivo directo desde aquí</p>
+                    ${revPill}
                 </div>
                 <div class="flex items-center gap-2 shrink-0">
                     ${adminPayBtn}
@@ -1101,12 +1108,17 @@ window.renderProfileFinanzas = function(p) {
 
     const rows = [];
 
-    // 1. Deudas pendientes reales (incluye cuotas, multas, cobros manuales y arbitrajes)
     dData.debts.forEach(d => {
         const dStr = (d.date && d.date.includes('-'))
             ? new Date(d.date + 'T12:00:00').toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' })
             : 'Saldo pendiente';
         const safeDebtId = String(d.id || '').replace(/'/g, "\\'");
+        const sym = typeof window.getDebtCurrencySymbol === 'function' ? window.getDebtCurrencySymbol(d) : '$';
+        const debtReps = typeof window.getPendingReportsForPlayer === 'function' ? window.getPendingReportsForPlayer(p.id, d.id) : [];
+        const statusTag = debtReps.length > 0
+            ? `<span class="text-[9px] font-black uppercase px-2 py-0.5 rounded bg-sky-100 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300">⏳ En revisión</span>`
+            : `<span class="text-[9px] font-black uppercase px-2 py-0.5 rounded bg-red-100 dark:bg-red-900/40 text-red-600 dark:text-red-400">Pendiente</span>`;
+
         rows.push(`
             <tr class="border-b border-slate-100 dark:border-slate-800 last:border-0 bg-red-50/30 dark:bg-red-900/10">
                 <td class="py-3 px-2">
@@ -1116,8 +1128,8 @@ window.renderProfileFinanzas = function(p) {
                 <td class="py-3 px-2 text-right whitespace-nowrap">
                     <div class="flex items-center justify-end gap-2">
                         <div>
-                            <p class="text-sm font-black text-red-600 dark:text-red-400">$${d.amount.toFixed(2)}</p>
-                            <span class="text-[9px] font-black uppercase px-2 py-0.5 rounded bg-red-100 dark:bg-red-900/40 text-red-600 dark:text-red-400">Pendiente</span>
+                            <p class="text-sm font-black text-red-600 dark:text-red-400">${sym}${d.amount.toFixed(2)}</p>
+                            ${statusTag}
                         </div>
                         ${!p.isStaff ? `<button type="button" onclick="window.openReportPaymentModal('${p.id}', '${safeDebtId}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500 hover:text-white text-emerald-700 dark:text-emerald-300 text-[10px] font-black transition" title="Reportar pago de esta deuda"><i class="fas fa-paper-plane"></i></button>` : ''}
                     </div>
@@ -1125,7 +1137,6 @@ window.renderProfileFinanzas = function(p) {
             </tr>`);
     });
 
-    // 2. Pagos y abonos efectivamente realizados por el jugador
     const paidTxs = (window.finances || [])
         .filter(t => t && t.playerId === p.id && t.type === 'income' && window.getValidCashAmount(t) > 0)
         .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
@@ -3047,20 +3058,24 @@ window.monthlyCloseReport = function() {
         .catch(() => window.showToast('Error al copiar', true));
 };
 window.sendDirectWhatsApp = function(playerId) {
-if (!window.isAdmin) return window.showToast('Solo administradores', true);
-const p = window.players.find(x => x.id === playerId); if (!p) return;
-const debtData = window.getPlayerDebts(playerId);
-const debtFilter = document.getElementById('debt-filter') ? document.getElementById('debt-filter').value : 'all';
-let filteredDebts = debtData.debts;
-if (debtFilter !== 'all') {
-    filteredDebts = debtData.debts.filter(d => window.matchesDebtFilter(d, debtFilter));
-}
-const totalFiltered = filteredDebts.reduce((sum, d) => sum + d.amount, 0);
-if (totalFiltered <= 0) return window.showToast('Sin deuda en esta categoría', true);
-let msg = `Hola ${p.name}, te escribo de NISUS FC ⚽. Tienes un saldo pendiente por un total de *$${totalFiltered.toFixed(2)}*.\n\n*Detalle de tu deuda:*\n`;
-filteredDebts.forEach(d => { msg += `• ${d.desc}: $${d.amount.toFixed(2)}\n`; });
-msg += `\n¡Gracias por tu apoyo para mantener el club al día!`;
-const url = `https://wa.me/?text=${encodeURIComponent(msg)}`; window.open(url, '_blank');
+    if (!window.isAdmin) return window.showToast('Solo administradores', true);
+    const p = window.players.find(x => x.id === playerId); if (!p) return;
+    const debtData = window.getPlayerDebts(playerId);
+    const debtFilter = document.getElementById('debt-filter') ? document.getElementById('debt-filter').value : 'all';
+    let filteredDebts = debtData.debts;
+    if (debtFilter !== 'all') {
+        filteredDebts = debtData.debts.filter(d => window.matchesDebtFilter(d, debtFilter));
+    }
+    const totalFiltered = filteredDebts.reduce((sum, d) => sum + d.amount, 0);
+    if (totalFiltered <= 0) return window.showToast('Sin deuda en esta categoría', true);
+    const totalSym = typeof window.getDebtsListSymbol === 'function' ? window.getDebtsListSymbol(filteredDebts) : '$';
+    let msg = `Hola ${p.name}, te escribo de NISUS FC ⚽. Tienes un saldo pendiente por un total de *${totalSym}${totalFiltered.toFixed(2)}*.\n\n*Detalle de tu deuda:*\n`;
+    filteredDebts.forEach(d => {
+        const sym = typeof window.getDebtCurrencySymbol === 'function' ? window.getDebtCurrencySymbol(d) : '$';
+        msg += `• ${d.desc}: ${sym}${d.amount.toFixed(2)}\n`;
+    });
+    msg += `\n¡Gracias por tu apoyo para mantener el club al día!`;
+    const url = `https://wa.me/?text=${encodeURIComponent(msg)}`; window.open(url, '_blank');
 };
 window.copyGroupMessage = function() {
     if (!window.isAdmin) return window.showToast('Solo el administrador puede usar esta función', true);
@@ -3315,7 +3330,6 @@ window.toggleDebtorBreakdown = function(playerId) {
 
     const isOpening = panel.classList.contains('hidden');
 
-    // Cerrar otros desplegables abiertos para mantener la lista limpia
     document.querySelectorAll('[id^="debtor-detail-"]').forEach(el => {
         if (el !== panel) el.classList.add('hidden');
     });
@@ -3342,14 +3356,19 @@ window.toggleDebtorBreakdown = function(playerId) {
             : 'Pendiente';
         const bsTxt = rate ? ` · ≈ ${(d.amount * rate).toFixed(2)} Bs` : '';
         const safeDebtId = String(d.id || '').replace(/'/g, "\\'");
+        const sym = typeof window.getDebtCurrencySymbol === 'function' ? window.getDebtCurrencySymbol(d) : '$';
+        const debtReps = typeof window.getPendingReportsForPlayer === 'function' ? window.getPendingReportsForPlayer(playerId, d.id) : [];
+        const revBadge = debtReps.length > 0
+            ? `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300 text-[9px] font-black">⏳ En revisión</span>`
+            : '';
         return `
             <div class="flex items-center justify-between gap-2 py-2 border-b border-slate-200/70 dark:border-slate-700/60 last:border-0">
                 <div class="min-w-0">
-                    <p class="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">${d.desc}</p>
+                    <p class="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">${d.desc}${revBadge}</p>
                     <p class="text-[10px] font-medium text-slate-400">${dStr}${bsTxt}</p>
                 </div>
                 <div class="flex items-center gap-2 shrink-0">
-                    <span class="text-xs font-black text-red-600 dark:text-red-400">$${d.amount.toFixed(2)}</span>
+                    <span class="text-xs font-black text-red-600 dark:text-red-400">${sym}${d.amount.toFixed(2)}</span>
                     <button type="button" onclick="event.stopPropagation(); window.openReportPaymentModal('${playerId}', '${safeDebtId}')" class="px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500 hover:text-white text-emerald-700 dark:text-emerald-300 text-[10px] font-black transition" title="Reportar pago de esta deuda">
                         <i class="fas fa-paper-plane"></i>
                     </button>
@@ -3404,7 +3423,7 @@ window.renderFinances = function() {
 
     if (window.currentFinTab === 'cobros' && typeof window.renderMonthlyDues === 'function') window.renderMonthlyDues();
 
-    const debtorsList = document.getElementById('debtors-list');
+   const debtorsList = document.getElementById('debtors-list');
     if (debtorsList) {
         const debtFilter = document.getElementById('debt-filter') ? document.getElementById('debt-filter').value : 'all';
         const rows = [];
@@ -3415,21 +3434,24 @@ window.renderFinances = function() {
         for (let i = 0; i < activePlayers.length; i++) {
             const p = activePlayers[i];
             const debtData = window.getPlayerDebts(p.id);
-            let totalDebt = 0;
-            if (debtFilter === 'all') {
-                totalDebt = debtData.total;
-            } else {
-                for (let j = 0; j < debtData.debts.length; j++) {
-                    if (window.matchesDebtFilter(debtData.debts[j], debtFilter)) totalDebt += debtData.debts[j].amount;
-                }
-            }
+            const filteredDebts = debtFilter === 'all'
+                ? debtData.debts
+                : debtData.debts.filter(d => window.matchesDebtFilter(d, debtFilter));
+            const totalDebt = filteredDebts.reduce((sum, d) => sum + d.amount, 0);
             if (totalDebt <= 0.01) continue;
+
+            const totalSym = typeof window.getDebtsListSymbol === 'function' ? window.getDebtsListSymbol(filteredDebts) : '$';
+            const pendingReps = typeof window.getPendingReportsForPlayer === 'function' ? window.getPendingReportsForPlayer(p.id) : [];
+            const pendingSum = pendingReps.reduce((s, r) => s + (parseFloat(r.amount) || 0), 0);
+            const revBadge = pendingReps.length > 0
+                ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 mt-1 ml-1 rounded text-[8px] font-black uppercase tracking-widest border bg-sky-100 dark:bg-sky-900/35 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800 shadow-sm">⏳ EN REVISIÓN (${totalSym}${pendingSum.toFixed(2)})</span>`
+                : '';
 
             const validName = (typeof p.name === 'string' && p.name.trim() !== '') ? p.name.trim() : '?';
             const ini = validName.charAt(0).toUpperCase();
             const img = p.image ? `<img src="${p.image}" loading="lazy" class="w-10 h-10 rounded-full object-cover shadow-sm">` : `<div class="w-10 h-10 rounded-full bg-brand-100 dark:bg-brand-900/50 text-brand-600 font-black flex items-center justify-center shadow-sm">${ini}</div>`;
             const bsEquivalent = window.currentExchangeRate ? `<span class="text-[9px] text-slate-400 block mt-0.5">≈ ${(totalDebt * window.currentExchangeRate).toFixed(2)} Bs</span>` : '';
-           const adminButtons = window.isAdmin
+            const adminButtons = window.isAdmin
                 ? `<div class="flex items-center gap-2 mt-1"><button onclick="event.stopPropagation(); window.sendDirectWhatsApp('${p.id}')" class="w-6 h-6 rounded bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400 hover:bg-green-200 dark:hover:bg-green-900/50 flex items-center justify-center transition shadow-sm" title="Enviar recordatorio"><i class="fab fa-whatsapp"></i></button><span class="text-[9px] text-brand-600 dark:text-brand-400 font-bold uppercase cursor-pointer px-2 py-1 bg-brand-50 rounded" onclick="event.stopPropagation(); window.openPaySpecific('${p.id}')">💰 Pagar</span></div>`
                 : `<span class="text-[9px] font-bold text-slate-400 flex items-center gap-1 mt-0.5">Ver detalle <i id="debtor-chevron-${p.id}" class="fas fa-chevron-down text-[8px] transition-transform duration-200"></i></span>`;
             const mor = window.getMorosityStatus(p.id);
@@ -3438,7 +3460,7 @@ window.renderFinances = function() {
                 ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 mt-1 rounded text-[8px] font-black uppercase tracking-widest border bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 border-red-200 dark:border-red-800 shadow-sm"><i class="fas fa-exclamation-triangle"></i> EN MORA</span>`
                 : `<span class="inline-flex items-center gap-1 px-2 py-0.5 mt-1 rounded text-[8px] font-black uppercase tracking-widest border bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800 shadow-sm"><i class="fas fa-clock"></i> EN PLAZO</span>`;
             const amtColor = isMora ? 'text-red-500' : 'text-amber-500';
-            rows.push(`<li class="border-b border-slate-100 dark:border-slate-800 last:border-0"><div onclick="window.toggleDebtorBreakdown('${p.id}')" class="flex items-center justify-between p-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition cursor-pointer"><div class="flex items-center gap-3 w-[60%]">${img}<div class="min-w-0"><p class="font-bold text-sm text-slate-800 dark:text-slate-200 truncate">${validName}</p>${statusBadge}</div></div><div class="text-right shrink-0 flex flex-col items-end gap-1"><p class="font-black text-lg leading-none ${amtColor}">$${totalDebt.toFixed(2)}</p>${bsEquivalent}${adminButtons}</div></div>${window.isAdmin ? '' : `<div id="debtor-detail-${p.id}" class="hidden"></div>`}</li>`);
+            rows.push(`<li class="border-b border-slate-100 dark:border-slate-800 last:border-0"><div onclick="window.toggleDebtorBreakdown('${p.id}')" class="flex items-center justify-between p-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition cursor-pointer"><div class="flex items-center gap-3 w-[60%]">${img}<div class="min-w-0"><p class="font-bold text-sm text-slate-800 dark:text-slate-200 truncate">${validName}</p><div class="flex flex-wrap items-center">${statusBadge}${revBadge}</div></div></div><div class="text-right shrink-0 flex flex-col items-end gap-1"><p class="font-black text-lg leading-none ${amtColor}">${totalSym}${totalDebt.toFixed(2)}</p>${bsEquivalent}${adminButtons}</div></div>${window.isAdmin ? '' : `<div id="debtor-detail-${p.id}" class="hidden"></div>`}</li>`);
         }
         debtorsList.innerHTML = rows.length > 0 ? rows.join('') : '<li class="p-6 text-center text-sm text-slate-500 font-medium">No hay deudas en esta categoría</li>';
     }
@@ -5254,8 +5276,20 @@ function setupRealtimeListeners() {
 
     db.collection('sistema').onSnapshot((s) => {
         let o = 0; const n = Date.now();
-        s.forEach(d => { if(d.id.startsWith('presencia_')) { if (n - d.data().lastSeen < 120000) o++; else d.ref.delete().catch(()=>{}); } });
-        const c = document.getElementById('online-count'); if(c) c.textContent = Math.max(1, o);
+        s.forEach(d => {
+            if (d.id.startsWith('presencia_')) {
+                if (n - d.data().lastSeen < 120000) o++;
+                else d.ref.delete().catch(() => {});
+            } else if (d.id === 'config_pago_movil') {
+                const cfg = d.data() || {};
+                window.PAGO_MOVIL_INFO = {
+                    banco: cfg.banco || window.PAGO_MOVIL_INFO.banco,
+                    telefono: cfg.telefono || window.PAGO_MOVIL_INFO.telefono,
+                    titularId: cfg.titularId || window.PAGO_MOVIL_INFO.titularId
+                };
+            }
+        });
+        const c = document.getElementById('online-count'); if (c) c.textContent = Math.max(1, o);
     });
 
     const loaded = { p: false, m: false, t: false, f: false, i: false };
@@ -5309,8 +5343,11 @@ function setupRealtimeListeners() {
         window.paymentReports = [];
         s.forEach(d => window.paymentReports.push({ ...d.data(), id: d.id }));
         if (typeof window.renderPendingPaymentReports === 'function') window.renderPendingPaymentReports();
+        safeRenderFinances();
+        if (window.currentPlayer360 && !document.getElementById('playerProfile')?.classList.contains('hidden')) {
+            window.renderProfileFinanzas(window.currentPlayer360);
+        }
     });
-}
 window.populateInventoryCustodianSelect = function(selectedId = '') {
     const sel = document.getElementById('inv-custodian');
     if (!sel) return;
@@ -5659,12 +5696,10 @@ window.exportMatchResult = function(id) {
         const node = document.getElementById('match-result-node');
         const btn = this;
         btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Generando...';
-        html2canvas(node, { backgroundColor: null, scale: 3, useCORS: true }).then(cv => {
-            const a = document.createElement('a');
-            a.download = `Resultado_NISUS_vs_${(m.opponent || 'Rival').replace(/\s+/g, '_')}.png`;
-            a.href = cv.toDataURL('image/png');
-            a.click();
-            btn.innerHTML = '<i class="fas fa-share-alt"></i> Compartir Resultado';
+        html2canvas(node, { backgroundColor: null, scale: 3, useCORS: true }).then(async cv => {
+            const res = await window.shareOrDownloadCanvas(cv, `Resultado_NISUS_vs_${(m.opponent || 'Rival').replace(/\s+/g, '_')}.png`, `NISUS FC vs ${m.opponent || 'Rival'}`);
+            btn.innerHTML = res === 'shared' ? '<i class="fas fa-check"></i> ¡Compartido!' : '<i class="fas fa-share-alt"></i> Compartir Resultado';
+            if (res === 'shared') setTimeout(() => btn.innerHTML = '<i class="fas fa-share-alt"></i> Compartir Resultado', 2000);
         }).catch(() => {
             window.showToast('Error al generar imagen', true);
             btn.innerHTML = '<i class="fas fa-share-alt"></i> Compartir Resultado';
@@ -7009,6 +7044,115 @@ window.getEffectiveDebtRateType = function(debt) {
     return 'usd';
 };
 
+window.getDebtCurrencySymbol = function(debt) {
+    if (!debt) return '$';
+    return window.getEffectiveDebtRateType(debt) === 'eur' ? '€' : '$';
+};
+
+window.getDebtsListSymbol = function(debts) {
+    if (!Array.isArray(debts) || debts.length === 0) return '$';
+    return debts.every(d => window.getEffectiveDebtRateType(d) === 'eur') ? '€' : '$';
+};
+
+window.getPendingReportsForPlayer = function(playerId, specificDebtId = null) {
+    const list = (window.paymentReports || []).filter(r => r && r.status === 'pending' && r.playerId === playerId);
+    if (specificDebtId === null) return list;
+    return list.filter(r => r.specificDebtId === specificDebtId);
+};
+
+window.ensurePagoMovilAdminBtn = function() {
+    const payBtn = document.querySelector('#finances button[onclick*="openReportPaymentModal"]');
+    if (!payBtn || !payBtn.parentNode) return;
+    let cfgBtn = document.getElementById('btn-config-pagomovil');
+    if (!cfgBtn) {
+        cfgBtn = document.createElement('button');
+        cfgBtn.id = 'btn-config-pagomovil';
+        cfgBtn.type = 'button';
+        cfgBtn.onclick = window.openPagoMovilConfigModal;
+        cfgBtn.title = 'Configurar datos de Pago Móvil';
+        cfgBtn.className = `admin-only ${window.isAdmin ? '' : 'force-hidden'} px-3.5 py-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-sky-50 dark:hover:bg-sky-900/30 text-slate-600 dark:text-slate-300 hover:text-sky-600 dark:hover:text-sky-400 font-bold text-sm transition flex items-center justify-center gap-1.5 shrink-0 border border-slate-200 dark:border-slate-700`;
+        cfgBtn.innerHTML = '<i class="fas fa-cog text-sky-500"></i><span class="hidden sm:inline">Pago Móvil</span>';
+        payBtn.parentNode.insertBefore(cfgBtn, payBtn);
+    } else {
+        if (window.isAdmin) cfgBtn.classList.remove('force-hidden');
+        else cfgBtn.classList.add('force-hidden');
+    }
+};
+
+window.openPagoMovilConfigModal = function() {
+    if (!window.isAdmin) return window.showToast('Solo administradores', true);
+    let modal = document.getElementById('nisusPagoMovilConfigModal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'nisusPagoMovilConfigModal';
+        modal.className = 'hidden fixed inset-0 bg-slate-950/80 z-[95] flex items-center justify-center p-4 modal-animate';
+        modal.onclick = (e) => { if (e.target === modal) modal.classList.add('hidden'); };
+        modal.innerHTML = `
+            <div class="bg-white dark:bg-darkcard w-full max-w-md rounded-3xl overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-700">
+                <div class="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-900">
+                    <div>
+                        <h3 class="font-black text-slate-900 dark:text-white text-base flex items-center gap-2"><i class="fas fa-mobile-alt text-sky-500"></i> Datos Pago Móvil</h3>
+                        <p class="text-[11px] text-slate-400 font-medium">Se actualizan al instante para todos los jugadores</p>
+                    </div>
+                    <button type="button" onclick="document.getElementById('nisusPagoMovilConfigModal').classList.add('hidden')" class="w-8 h-8 rounded-full bg-slate-200/80 dark:bg-slate-800 text-slate-500 hover:text-red-500 flex items-center justify-center"><i class="fas fa-times"></i></button>
+                </div>
+                <form onsubmit="window.savePagoMovilConfig(event)" class="p-5 space-y-4">
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">Banco *</label>
+                        <input type="text" id="cfg-pm-bank" required class="input-premium py-2.5 text-sm" placeholder="Ej. Banesco (0134)">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">Teléfono *</label>
+                        <input type="text" id="cfg-pm-phone" required class="input-premium py-2.5 text-sm" placeholder="Ej. 0414-0000000">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">Cédula / RIF *</label>
+                        <input type="text" id="cfg-pm-id" required class="input-premium py-2.5 text-sm" placeholder="Ej. V-00000000">
+                    </div>
+                    <div class="flex gap-2.5 pt-2">
+                        <button type="button" onclick="document.getElementById('nisusPagoMovilConfigModal').classList.add('hidden')" class="flex-1 py-3 rounded-xl font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs">Cancelar</button>
+                        <button type="submit" id="btn-save-pm-cfg" class="flex-1 py-3 rounded-xl font-black text-white bg-brand-600 hover:bg-brand-700 text-xs uppercase tracking-wider shadow-sm">Guardar Cambios</button>
+                    </div>
+                </form>
+            </div>`;
+        document.body.appendChild(modal);
+    }
+    document.getElementById('cfg-pm-bank').value = window.PAGO_MOVIL_INFO.banco || '';
+    document.getElementById('cfg-pm-phone').value = window.PAGO_MOVIL_INFO.telefono || '';
+    document.getElementById('cfg-pm-id').value = window.PAGO_MOVIL_INFO.titularId || '';
+    modal.classList.remove('hidden');
+};
+
+window.savePagoMovilConfig = async function(e) {
+    e.preventDefault();
+    if (!window.isAdmin) return window.showToast('Solo administradores', true);
+    const banco = document.getElementById('cfg-pm-bank').value.trim();
+    const telefono = document.getElementById('cfg-pm-phone').value.trim();
+    const titularId = document.getElementById('cfg-pm-id').value.trim();
+    if (!banco || !telefono || !titularId) return window.showToast('Completa todos los campos', true);
+
+    const btn = document.getElementById('btn-save-pm-cfg');
+    if (btn) { btn.disabled = true; btn.textContent = 'Guardando...'; }
+    try {
+        await db.collection('sistema').doc('config_pago_movil').set({ banco, telefono, titularId, updatedAt: Date.now() }, { merge: true });
+        window.PAGO_MOVIL_INFO = { banco, telefono, titularId };
+        document.getElementById('nisusPagoMovilConfigModal').classList.add('hidden');
+        window.showToast('Datos de Pago Móvil actualizados');
+    } catch (err) {
+        window.showToast('Error al guardar en Firebase', true);
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Guardar Cambios'; }
+    }
+};
+
+window.updateReportAmountLabel = function(symbol = '$') {
+    const amtInput = document.getElementById('rp-amount');
+    const lbl = amtInput ? amtInput.previousElementSibling : null;
+    if (lbl && lbl.tagName === 'LABEL') {
+        lbl.textContent = symbol === '€' ? 'Monto EUR (€) *' : 'Monto USD ($) *';
+    }
+};
+
 window.updateReportBsPreview = function() {
     const method = document.getElementById('rp-method')?.value || 'Pago Móvil';
     const bsEl = document.getElementById('rp-bs-amount');
@@ -7037,7 +7181,7 @@ window.updateReportBsPreview = function() {
     let totalBs = 0;
     let label = '';
 
-    if (debtId) {
+    if (debtId && debtId !== '__general__') {
         const target = dData.debts.find(d => d.id === debtId);
         const rType = window.getEffectiveDebtRateType(target);
         const rate = rType === 'usd' ? (usd || eur) : (eur || usd);
@@ -7160,20 +7304,24 @@ window.openReportPaymentModal = function(preselectedPlayerId = '', preselectedDe
 
     const list = (window.players || [])
         .filter(p => p && !p.isStaff && p.status !== 'inactive')
-        .map(p => ({ p, total: window.getPlayerDebts(p.id).total }))
+        .map(p => {
+            const dData = window.getPlayerDebts(p.id);
+            return { p, total: dData.total, sym: window.getDebtsListSymbol(dData.debts) };
+        })
         .filter(item => item.total > 0.01 || (preselectedPlayerId && item.p.id === preselectedPlayerId))
         .sort((a, b) => (a.p.name || '').localeCompare(b.p.name || ''));
 
     if (list.length === 0) {
         sel.innerHTML = '<option value="">Todos los jugadores están al día</option>';
     } else {
-        sel.innerHTML = '<option value="">Selecciona tu nombre...</option>' + list.map(({ p, total }) =>
-            `<option value="${p.id}">${p.name} (Debe: $${total.toFixed(2)})</option>`
+        sel.innerHTML = '<option value="">Selecciona tu nombre...</option>' + list.map(({ p, total, sym }) =>
+            `<option value="${p.id}">${p.name} (Debe: ${sym}${total.toFixed(2)})</option>`
         ).join('');
     }
 
     document.getElementById('rp-debt').innerHTML = '<option value="">Selecciona primero tu nombre</option>';
     document.getElementById('rp-amount').value = '';
+    window.updateReportAmountLabel('$');
     document.getElementById('rp-method').value = 'Pago Móvil';
     window.togglePaymentMethodFields();
 
@@ -7200,6 +7348,7 @@ window.handleReportPlayerChange = function() {
     if (!playerId) {
         debtSel.innerHTML = '<option value="">Selecciona primero tu nombre</option>';
         amtInput.value = '';
+        window.updateReportAmountLabel('$');
         window.updateReportBsPreview();
         return;
     }
@@ -7207,14 +7356,18 @@ window.handleReportPlayerChange = function() {
     if (dData.debts.length === 0) {
         debtSel.innerHTML = '<option value="__general__">Pago por adelantado / Colaboración</option>';
         amtInput.value = '';
+        window.updateReportAmountLabel('$');
     } else {
+        const totalSym = window.getDebtsListSymbol(dData.debts);
         debtSel.innerHTML = `<option value="">Selecciona cuenta a pagar...</option>` +
             dData.debts.map(d => {
-                const tag = window.getEffectiveDebtRateType(d) === 'usd' ? 'BCV $' : 'BCV €';
-                return `<option value="${d.id}">${d.desc} - $${d.amount.toFixed(2)} (${tag})</option>`;
+                const sym = window.getDebtCurrencySymbol(d);
+                const tag = sym === '$' ? 'BCV $' : 'BCV €';
+                return `<option value="${d.id}">${d.desc} - ${sym}${d.amount.toFixed(2)} (${tag})</option>`;
             }).join('') +
-            `<option value="__general__">Abono general a mi cuenta (Total: $${dData.total.toFixed(2)})</option>`;
+            `<option value="__general__">Abono general a mi cuenta (Total: ${totalSym}${dData.total.toFixed(2)})</option>`;
         amtInput.value = '';
+        window.updateReportAmountLabel(totalSym);
     }
     window.updateReportBsPreview();
 };
@@ -7227,11 +7380,16 @@ window.handleReportDebtChange = function() {
     const dData = window.getPlayerDebts(playerId);
     if (!debtId) {
         amtInput.value = '';
+        window.updateReportAmountLabel('$');
     } else if (debtId === '__general__') {
         amtInput.value = dData.total > 0.01 ? dData.total.toFixed(2) : '';
+        window.updateReportAmountLabel(window.getDebtsListSymbol(dData.debts));
     } else {
         const found = dData.debts.find(d => d.id === debtId);
-        if (found) amtInput.value = found.amount.toFixed(2);
+        if (found) {
+            amtInput.value = found.amount.toFixed(2);
+            window.updateReportAmountLabel(window.getDebtCurrencySymbol(found));
+        }
     }
     window.updateReportBsPreview();
 };
@@ -7247,7 +7405,7 @@ window.submitPaymentReport = async function(e) {
     if (!selectedDebtVal) return window.showToast('Selecciona la cuenta a pagar', true);
 
     const amount = parseFloat(document.getElementById('rp-amount').value);
-    if (isNaN(amount) || amount <= 0) return window.showToast('Ingresa un monto válido en USD', true);
+    if (isNaN(amount) || amount <= 0) return window.showToast('Ingresa un monto válido', true);
 
     const method = document.getElementById('rp-method').value;
     const reference = (document.getElementById('rp-ref')?.value || '').trim();
@@ -7256,9 +7414,12 @@ window.submitPaymentReport = async function(e) {
 
     const isGeneral = selectedDebtVal === '__general__';
     const specificDebtId = isGeneral ? '' : selectedDebtVal;
+    const dData = window.getPlayerDebts(playerId);
+    const targetDebt = isGeneral ? null : dData.debts.find(d => d.id === specificDebtId);
+    const currencySymbol = targetDebt ? window.getDebtCurrencySymbol(targetDebt) : window.getDebtsListSymbol(dData.debts);
     const debtLabel = isGeneral
         ? 'Abono general a cuenta'
-        : debtSel.options[debtSel.selectedIndex].text.split(' - $')[0];
+        : debtSel.options[debtSel.selectedIndex].text.split(/ - [€$]/)[0];
 
     const btn = document.getElementById('btn-submit-report');
     btn.disabled = true; btn.textContent = 'Enviando...';
@@ -7291,7 +7452,7 @@ window.submitPaymentReport = async function(e) {
 
     const reportData = {
         id, playerId: p.id, playerName: p.name, amount: Number(amount.toFixed(2)),
-        specificDebtId, debtLabel, method,
+        currencySymbol, specificDebtId, debtLabel, method,
         reference: method === 'Pago Móvil' ? reference : 'Efectivo',
         bsInfo, proofUrl,
         date: new Date().toISOString().split('T')[0], createdAt: Date.now(), status: 'pending'
@@ -7390,10 +7551,11 @@ window.openProofViewer = function(reportId) {
         ? new Date(r.date + 'T12:00:00').toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' })
         : 'Hoy';
     const refPart = r.method === 'Pago Móvil' ? ` · Ref: ${r.reference || 'N/A'}` : '';
+    const sym = r.currencySymbol || ((r.bsInfo || '').includes('Euro') ? '€' : '$');
 
     document.getElementById('pv-player').textContent = `${r.playerName || 'Jugador'} — ${r.debtLabel || 'Abono a cuenta'}`;
     document.getElementById('pv-meta').textContent = `${r.method || 'Pago'}${refPart} · ${dStr}`;
-    document.getElementById('pv-amount').textContent = `$${Number(r.amount || 0).toFixed(2)}`;
+    document.getElementById('pv-amount').textContent = `${sym}${Number(r.amount || 0).toFixed(2)}`;
 
     const bsEl = document.getElementById('pv-bs');
     if (r.bsInfo) {
@@ -7452,14 +7614,16 @@ window.renderPendingPaymentReports = function() {
         return;
     }
 
+    const totalPending = reports.reduce((s, r) => s + (parseFloat(r.amount) || 0), 0);
     panel.classList.remove('hidden');
-    if (countEl) countEl.textContent = reports.length;
+    if (countEl) countEl.textContent = `${reports.length} · $${totalPending.toFixed(2)}`;
     listEl.className = 'space-y-2';
 
     listEl.innerHTML = reports.map(r => {
         const dStr = r.date && r.date.includes('-')
             ? new Date(r.date + 'T12:00:00').toLocaleDateString('es-ES', { day: '2-digit', month: 'short' })
             : 'Hoy';
+        const sym = r.currencySymbol || ((r.bsInfo || '').includes('Euro') ? '€' : '$');
         const refTxt = r.method === 'Pago Móvil' ? ` · Ref: <strong>${r.reference || 'N/A'}</strong>` : '';
         const bsTxt = r.bsInfo ? ` · <span class="text-sky-600 dark:text-sky-400 font-bold">${r.bsInfo}</span>` : '';
         const proofBtn = r.proofUrl
@@ -7471,7 +7635,7 @@ window.renderPendingPaymentReports = function() {
                 <div class="min-w-0 flex-1">
                     <div class="flex items-center justify-between sm:justify-start gap-2">
                         <p class="font-black text-slate-900 dark:text-white text-sm truncate">${r.playerName || 'Jugador'}</p>
-                        <span class="font-black text-sm text-emerald-600 dark:text-emerald-400 shrink-0">$${Number(r.amount || 0).toFixed(2)}</span>
+                        <span class="font-black text-sm text-emerald-600 dark:text-emerald-400 shrink-0">${sym}${Number(r.amount || 0).toFixed(2)}</span>
                     </div>
                     <p class="text-[11px] font-bold text-brand-600 dark:text-brand-400 truncate">${r.debtLabel || 'Abono a cuenta'}</p>
                     <p class="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5"><span class="font-bold text-slate-700 dark:text-slate-300">${r.method || 'Efectivo ($)'}</span>${refTxt}${bsTxt} · ${dStr}</p>
@@ -7565,10 +7729,56 @@ window.approvePaymentReport = async function(reportId) {
 
 window.rejectPaymentReport = function(reportId) {
     if (!window.isAdmin) return window.showToast('Solo administradores', true);
-    window.showConfirm('¿Rechazar y descartar este pago?', async () => {
+    const r = (window.paymentReports || []).find(x => x && x.id === reportId);
+    if (!r) return;
+
+    let modal = document.getElementById('nisusRejectReportModal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'nisusRejectReportModal';
+        modal.className = 'hidden fixed inset-0 bg-slate-950/80 z-[95] flex items-center justify-center p-4 modal-animate';
+        modal.onclick = (e) => { if (e.target === modal) modal.classList.add('hidden'); };
+        modal.innerHTML = `
+            <div class="bg-white dark:bg-darkcard w-full max-w-sm rounded-3xl overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-700 p-6 space-y-4">
+                <div class="flex items-start justify-between gap-2">
+                    <div>
+                        <h3 class="font-black text-slate-900 dark:text-white text-base flex items-center gap-2"><i class="fas fa-times-circle text-red-500"></i> Rechazar Reporte</h3>
+                        <p id="rej-rep-summary" class="text-xs font-bold text-slate-500 mt-1"></p>
+                    </div>
+                    <button type="button" onclick="document.getElementById('nisusRejectReportModal').classList.add('hidden')" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 hover:text-red-500 flex items-center justify-center"><i class="fas fa-times text-xs"></i></button>
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">Motivo (Opcional para WhatsApp)</label>
+                    <input type="text" id="rej-rep-reason" class="input-premium py-2.5 text-xs" placeholder="Ej. Captura borrosa, referencia no coincide...">
+                </div>
+                <div class="flex flex-col gap-2 pt-1">
+                    <button type="button" id="btn-rej-wa" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-black text-xs transition flex items-center justify-center gap-2 shadow-sm"><i class="fab fa-whatsapp text-sm"></i> Rechazar y avisar por WhatsApp</button>
+                    <div class="flex gap-2">
+                        <button type="button" onclick="document.getElementById('nisusRejectReportModal').classList.add('hidden')" class="flex-1 py-2.5 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs">Cancelar</button>
+                        <button type="button" id="btn-rej-only" class="flex-1 py-2.5 rounded-xl bg-red-500 hover:bg-red-600 text-white font-bold text-xs shadow-sm">Solo rechazar</button>
+                    </div>
+                </div>
+            </div>`;
+        document.body.appendChild(modal);
+    }
+
+    const sym = r.currencySymbol || ((r.bsInfo || '').includes('Euro') ? '€' : '$');
+    document.getElementById('rej-rep-summary').textContent = `${r.playerName || 'Jugador'} · ${sym}${Number(r.amount || 0).toFixed(2)} (${r.debtLabel || 'Abono'})`;
+    const reasonInput = document.getElementById('rej-rep-reason');
+    reasonInput.value = '';
+
+    const runReject = async (notifyWa) => {
+        const reason = reasonInput.value.trim();
+        modal.classList.add('hidden');
+        if (window._currentProofReportId === reportId) window.closeProofViewer();
+
+        if (notifyWa) {
+            const msg = `Hola ${r.playerName || ''}, te escribo de NISUS FC ⚽. No pudimos verificar tu reporte de pago de *${sym}${Number(r.amount || 0).toFixed(2)}* (${r.debtLabel || 'Abono'}).${reason ? `\n\n*Motivo:* ${reason}` : ''}\n\nPor favor revisa los datos y vuelve a enviarlo desde la app. ¡Gracias!`;
+            window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+        }
+
         try {
-            const r = (window.paymentReports || []).find(x => x && x.id === reportId);
-            if (r?.proofUrl && r.proofUrl.includes('firebasestorage') && typeof firebase !== 'undefined' && typeof firebase.storage === 'function') {
+            if (r.proofUrl && r.proofUrl.includes('firebasestorage') && typeof firebase !== 'undefined' && typeof firebase.storage === 'function') {
                 try { await firebase.storage().ref(`comprobantes_pagos/${reportId}.jpg`).delete(); } catch (_) {}
             }
             await db.collection('pagos_reportados').doc(reportId).delete();
@@ -7576,7 +7786,12 @@ window.rejectPaymentReport = function(reportId) {
         } catch (err) {
             window.showToast('Error al rechazar', true);
         }
-    });
+    };
+
+    document.getElementById('btn-rej-only').onclick = () => runReject(false);
+    document.getElementById('btn-rej-wa').onclick = () => runReject(true);
+    modal.classList.remove('hidden');
+    setTimeout(() => reasonInput.focus(), 40);
 };
 window.cmpRadarChart = null;
 
