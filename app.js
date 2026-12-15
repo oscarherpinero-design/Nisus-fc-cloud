@@ -1295,7 +1295,7 @@ window.renderProfileFicha = function(p) {
             const res = await window.shareOrDownloadCanvas(cv, `Ficha_${n.replace(/\s+/g, '_')}.png`, `Ficha Oficial · ${n}`);
             btn.innerHTML = res === 'shared' ? '<i class="fas fa-check mr-2"></i>¡Compartido!' : '<i class="fas fa-check mr-2"></i>¡Listo!';
             setTimeout(() => btn.innerHTML = '<i class="fas fa-download"></i> Descargar Ficha', 2000);
-        })
+        }).catch(() => {
             window.showToast("Error", true); btn.innerHTML = '<i class="fas fa-download"></i> Descargar Ficha';
         }).finally(() => {
             node.classList.remove('nisus-exporting');
