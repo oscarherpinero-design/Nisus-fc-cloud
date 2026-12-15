@@ -3464,7 +3464,6 @@ window.renderFinances = function() {
         }
         debtorsList.innerHTML = rows.length > 0 ? rows.join('') : '<li class="p-6 text-center text-sm text-slate-500 font-medium">No hay deudas en esta categoría</li>';
     }
-
     if (typeof window.renderTransactionsHistory === 'function') window.renderTransactionsHistory(false);
 
     if (window.currentFinTab === 'resumen' || !window.currentFinTab) {
@@ -5348,6 +5347,7 @@ function setupRealtimeListeners() {
             window.renderProfileFinanzas(window.currentPlayer360);
         }
     });
+    }
 window.populateInventoryCustodianSelect = function(selectedId = '') {
     const sel = document.getElementById('inv-custodian');
     if (!sel) return;
