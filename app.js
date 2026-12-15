@@ -4689,20 +4689,78 @@ window.renderDisciplineSemaphore = function() {
         </div>
         ${bodyHtml}`;
 };
-window.exportBestXI = function() {
+window.exportBestXI = async function() {
     const node = document.getElementById('best-xi-export-node');
     const btn = document.getElementById('btn-export-best-xi');
     if (!node || typeof html2canvas === 'undefined') return window.showToast('No se pudo generar la imagen', true);
     if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Generando...'; }
-   html2canvas(node, { backgroundColor: '#020617', scale: 2.5, useCORS: true, allowTaint: true }).then(async cv => {
+
+    let clone = null;
+    try {
+        clone = node.cloneNode(true);
+        clone.id = 'best-xi-export-clone';
+        clone.style.position = 'fixed';
+        clone.style.left = '-9999px';
+        clone.style.top = '0';
+        clone.style.width = `${node.offsetWidth || 420}px`;
+        document.body.appendChild(clone);
+
+        const toSquareDataUrl = async (url) => {
+            const resp = await fetch(url, { mode: 'cors', cache: 'reload' });
+            if (!resp.ok) throw new Error('HTTP ' + resp.status);
+            const blob = await resp.blob();
+            const objUrl = URL.createObjectURL(blob);
+            try {
+                const img = await new Promise((resolve, reject) => {
+                    const im = new Image();
+                    im.onload = () => resolve(im);
+                    im.onerror = reject;
+                    im.src = objUrl;
+                });
+                const size = 160;
+                const side = Math.min(img.naturalWidth || img.width, img.naturalHeight || img.height);
+                const sx = ((img.naturalWidth || img.width) - side) / 2;
+                const sy = ((img.naturalHeight || img.height) - side) / 2;
+                const c = document.createElement('canvas');
+                c.width = size; c.height = size;
+                c.getContext('2d').drawImage(img, sx, sy, side, side, 0, 0, size, size);
+                return c.toDataURL('image/png');
+            } finally {
+                URL.revokeObjectURL(objUrl);
+            }
+        };
+
+        const imgs = Array.from(clone.querySelectorAll('img'));
+        await Promise.all(imgs.map(async (img) => {
+            const src = img.getAttribute('src') || '';
+            if (!src || src.startsWith('data:')) return;
+            try {
+                img.src = await toSquareDataUrl(src);
+            } catch (_) {
+                const token = img.closest('[onclick*="openPlayerProfile"]');
+                if (token) {
+                    const nameEl = token.querySelector('p');
+                    const ini = (nameEl?.textContent || '?').trim().charAt(0).toUpperCase();
+                    const span = document.createElement('span');
+                    span.className = 'font-black text-sm text-sky-900';
+                    span.textContent = ini;
+                    img.replaceWith(span);
+                } else {
+                    img.style.display = 'none';
+                }
+            }
+        }));
+
+        const cv = await html2canvas(clone, { backgroundColor: '#020617', scale: 2.5, useCORS: true, allowTaint: false });
         const modTag = window.currentFilter === 'f7' ? '7_Ideal_F7' : '11_Ideal';
         const res = await window.shareOrDownloadCanvas(cv, `${modTag}_NISUS_FC.png`, `${window.currentFilter === 'f7' ? '7 Ideal' : 'XI Ideal'} · NISUS FC`);
         if (res !== 'cancelled') window.showToast(res === 'shared' ? 'XI Ideal compartido' : 'XI Ideal descargado');
-    }).catch(() => {
+    } catch (e) {
         window.showToast('Error al exportar XI Ideal', true);
-    }).finally(() => {
+    } finally {
+        if (clone && clone.parentNode) clone.parentNode.removeChild(clone);
         if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-download"></i> Descargar PNG'; }
-    });
+    }
 };
 
 window.renderBestXI = function() {
