@@ -1291,11 +1291,11 @@ window.renderProfileFicha = function(p) {
         const node = document.getElementById('pp-card-export-node'); const btn = this;
         btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Generando...';
         node.classList.add('nisus-exporting');
-        html2canvas(node, { backgroundColor: null, scale: 3, useCORS: true, allowTaint: true }).then(cv => {
-            const a = document.createElement('a'); a.download = `Ficha_${n.replace(/\s+/g, '_')}.png`; a.href = cv.toDataURL('image/png'); a.click();
-            btn.innerHTML = '<i class="fas fa-check mr-2"></i>¡Descargado!';
+        html2canvas(node, { backgroundColor: null, scale: 3, useCORS: true, allowTaint: true }).then(async cv => {
+            const res = await window.shareOrDownloadCanvas(cv, `Ficha_${n.replace(/\s+/g, '_')}.png`, `Ficha Oficial · ${n}`);
+            btn.innerHTML = res === 'shared' ? '<i class="fas fa-check mr-2"></i>¡Compartido!' : '<i class="fas fa-check mr-2"></i>¡Listo!';
             setTimeout(() => btn.innerHTML = '<i class="fas fa-download"></i> Descargar Ficha', 2000);
-        }).catch(() => {
+        })
             window.showToast("Error", true); btn.innerHTML = '<i class="fas fa-download"></i> Descargar Ficha';
         }).finally(() => {
             node.classList.remove('nisus-exporting');
@@ -1500,6 +1500,195 @@ try { await batch.commit(); window.showToast(multasAplicadas > 0 ? `Guardado (${
 };
 window.deleteMatch = function(id) { window.showConfirm('¿Borrar partido permanentemente?', async () => { try { await db.collection(window.matchesPath).doc(id).delete(); window.showToast('Eliminado'); } catch(e) { window.showToast('Error', true); } }); };
 window.toggleScoreFields = () => { const s = document.getElementById('m-status').value, c = document.getElementById('m-score-container'), l = document.getElementById('label-opponent'); if(l) l.textContent = document.getElementById('m-opponent').value || 'Rival'; if(s==='finished') { c.classList.remove('hidden'); window.updateMvpSelect(); } else c.classList.add('hidden'); };
+window.shareOrDownloadCanvas = async function(canvas, filename, titleText = 'NISUS FC') {
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    const fallbackDownload = () => {
+        const a = document.createElement('a');
+        a.download = filename;
+        a.href = canvas.toDataURL('image/png');
+        a.click();
+    };
+
+    if (isMobile && navigator.share && typeof canvas.toBlob === 'function') {
+        try {
+            const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+            if (blob) {
+                const file = new File([blob], filename, { type: 'image/png' });
+                if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+                    await navigator.share({ files: [file], title: titleText });
+                    return 'shared';
+                }
+            }
+        } catch (err) {
+            if (err && err.name === 'AbortError') return 'cancelled';
+        }
+    }
+    fallbackDownload();
+    return 'downloaded';
+};
+
+window._lastCallupScores = null;
+
+window.suggestCallup = function() {
+    if (!window.isAdmin) return window.showToast('Solo edición', true);
+    const mod = document.getElementById('m-modality')?.value || 'f11';
+    const tourney = document.getElementById('m-tournament')?.value || '';
+    const targetCount = mod === 'f7' ? 10 : 15;
+
+    const eligible = (window.players || []).filter(p => {
+        if (!p || p.isStaff || (p.status && p.status !== 'active')) return false;
+        if (mod === 'f11' && !p.availableF11) return false;
+        if (mod === 'f7' && !p.availableF7) return false;
+        if (window.getDiscipline(p.id, tourney).suspended) return false;
+        return true;
+    });
+
+    if (eligible.length === 0) {
+        return window.showToast(`No hay jugadores habilitados para ${mod.toUpperCase()}`, true);
+    }
+
+    const sortedTr = [...(window.trainings || [])]
+        .filter(t => t && Array.isArray(t.attendees))
+        .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    const recentTr = sortedTr.slice(0, 5);
+
+    const evaluated = eligible.map(p => {
+        // 70% Entrenamientos (65% últimos 5 entrenos + 35% historial total)
+        let trainScore = 35;
+        let recentAtt = 0;
+        if (sortedTr.length > 0) {
+            const totalAtt = sortedTr.filter(t => t.attendees.includes(p.id)).length;
+            recentAtt = recentTr.filter(t => t.attendees.includes(p.id)).length;
+            const totalPct = totalAtt / sortedTr.length;
+            const recentPct = recentTr.length > 0 ? (recentAtt / recentTr.length) : totalPct;
+            trainScore = (recentPct * 0.65 + totalPct * 0.35) * 70;
+        }
+
+        // 30% Desempeño en partidos
+        const games = window.getPlayerStat(p, 'games');
+        const goals = window.getPlayerStat(p, 'goals');
+        const assists = window.getPlayerStat(p, 'assists');
+        const mvps = window.getPlayerStat(p, 'mvps');
+        const cleanSheets = window.getPlayerStat(p, 'cleanSheets');
+        const yellows = window.getPlayerStat(p, 'yellows');
+        const reds = window.getPlayerStat(p, 'reds');
+        const rawPerf = Math.max(0, games * 1.5 + goals * 4 + assists * 3 + mvps * 5 + cleanSheets * 4 - yellows * 0.75 - reds * 2.5);
+
+        const posRaw = p.positions || p.position || [];
+        const pos = Array.isArray(posRaw) ? posRaw : (typeof posRaw === 'string' ? posRaw.split(',').map(s => s.trim()) : [posRaw]);
+        const isGK = pos.includes('Portero');
+
+        return { p, trainScore, rawPerf, games, recentAtt, recentTotal: recentTr.length, isGK };
+    });
+
+    const maxPerf = Math.max(...evaluated.map(e => e.rawPerf), 0);
+    const scoreMap = new Map();
+    evaluated.forEach(e => {
+        const perfScore = maxPerf > 0 ? (e.rawPerf / maxPerf) * 30 : 0;
+        e.totalScore = Math.round(e.trainScore + perfScore);
+        scoreMap.set(e.p.id, { totalScore: e.totalScore, recentAtt: e.recentAtt, recentTotal: e.recentTotal });
+    });
+    window._lastCallupScores = scoreMap;
+
+    evaluated.sort((a, b) => b.totalScore - a.totalScore || b.trainScore - a.trainScore || b.games - a.games);
+
+    // Garantizar al menos 1 portero habilitado y completar hasta el cupo objetivo
+    const picked = [];
+    const usedIds = new Set();
+    const bestGK = evaluated.find(e => e.isGK);
+    if (bestGK) {
+        picked.push(bestGK);
+        usedIds.add(bestGK.p.id);
+    }
+    for (const item of evaluated) {
+        if (picked.length >= targetCount) break;
+        if (usedIds.has(item.p.id)) continue;
+        picked.push(item);
+        usedIds.add(item.p.id);
+    }
+
+    // Conservar posiciones en cancha de quienes ya estaban puestos y mantener al CT ya marcado
+    const existingMap = new Map((window.currentLineup || []).map(l => [l.playerId, l]));
+    const keptStaff = (window.currentLineup || []).filter(l => {
+        const pl = (window.players || []).find(x => x && x.id === l.playerId);
+        return pl && pl.isStaff;
+    });
+
+    window.currentLineup = [
+        ...picked.map(item => existingMap.get(item.p.id) || { playerId: item.p.id, x: null, y: null }),
+        ...keptStaff
+    ];
+
+    window.renderCallupList();
+    window.drawTacticalBoard();
+    window.showToast(`Posible convocatoria sugerida (${picked.length} jugadores · 70% entrenos / 30% partidos)`);
+};
+
+window.copyMatchCallup = function(mode = 'oficial') {
+    if (!window.isAdmin) return window.showToast('Solo edición', true);
+    if (!window.currentLineup || window.currentLineup.length === 0) {
+        return window.showToast('Selecciona o sugiere convocados primero', true);
+    }
+
+    const opponent = document.getElementById('m-opponent')?.value?.trim() || 'Rival por definir';
+    const dateVal = document.getElementById('m-date')?.value || '';
+    const timeVal = document.getElementById('m-time')?.value || '';
+    const tournament = document.getElementById('m-tournament')?.value?.trim() || 'Amistoso';
+    const mod = document.getElementById('m-modality')?.value === 'f7' ? 'Fútbol 7' : 'Fútbol 11';
+    const location = document.getElementById('m-location')?.value?.trim() || '';
+    const kitVal = document.getElementById('m-kit')?.value || 'white_blue';
+    const captainId = document.getElementById('m-captain')?.value || '';
+
+    const dStr = dateVal
+        ? new Date(dateVal + 'T12:00:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' }).toUpperCase()
+        : 'POR DEFINIR';
+    const tStr = typeof window.formatMatchTime === 'function' ? window.formatMatchTime(timeVal) : timeVal;
+    const kitTxt = kitVal === 'black' ? 'Negra (Visitante) 🖤' : 'Blanca / Azul (Local) 🤍💙';
+
+    const jugadores = [];
+    const staff = [];
+    window.currentLineup.forEach(l => {
+        const p = (window.players || []).find(x => x && x.id === l.playerId);
+        if (!p) return;
+        if (p.isStaff) staff.push(p);
+        else jugadores.push(p);
+    });
+
+    jugadores.sort((a, b) => (parseInt(a.number) || 999) - (parseInt(b.number) || 999) || (a.name || '').localeCompare(b.name || ''));
+
+    const header = mode === 'posible'
+        ? `*📋 POSIBLE CONVOCATORIA · NISUS FC*\n_Basada en entrenamientos y desempeño · Sujeta a confirmación_`
+        : `*📣 CONVOCATORIA OFICIAL · NISUS FC*`;
+
+    let msg = `${header}\n\n`;
+    msg += `⚽ *vs ${opponent}* (${mod})\n`;
+    msg += `🏆 ${tournament}\n`;
+    msg += `📅 ${dStr}${tStr ? ` · ⏰ ${tStr}` : ''}\n`;
+    msg += `👕 Uniforme: ${kitTxt}\n`;
+    if (location) msg += `📍 ${location}\n`;
+
+    msg += `\n*CONVOCADOS (${jugadores.length}):*\n`;
+    jugadores.forEach((p, idx) => {
+        const posRaw = p.positions || p.position || [];
+        const isGK = Array.isArray(posRaw) ? posRaw.includes('Portero') : posRaw === 'Portero';
+        const capTag = p.id === captainId ? ' ©️' : '';
+        const gkTag = isGK ? ' 🧤' : '';
+        const dorsal = p.number ? `#${p.number} ` : '';
+        msg += `${idx + 1}. ${dorsal}${p.name}${gkTag}${capTag}\n`;
+    });
+
+    if (staff.length > 0) {
+        msg += `\n*CUERPO TÉCNICO:*\n` + staff.map(s => `• ${s.name}`).join('\n') + '\n';
+    }
+
+    msg += mode === 'posible'
+        ? `\n_Por favor confirmar asistencia en el grupo._ ✅`
+        : `\n¡Puntualidad y compromiso, equipo! 💙⚽`;
+
+    navigator.clipboard.writeText(msg)
+        .then(() => window.showToast(mode === 'posible' ? 'Posible convocatoria copiada' : 'Convocatoria oficial copiada'))
+        .catch(() => window.showToast('Error al copiar', true));
+};
 window.copyLastLineup = function() {
     if (!window.isAdmin) return window.showToast('Solo edición', true);
     const curId = document.getElementById('m-id')?.value || '';
@@ -1579,7 +1768,7 @@ window.selectAllCallup = function(selectAll) {
 window.renderCallupList = function() {
     const list = document.getElementById('m-callup-list'); if (!list) return;
 
-    // 1. Barra de búsqueda y Todos/Ninguno encima de Convocados (se inyecta una sola vez)
+    // 1. Barra de búsqueda, Todos/Ninguno y Sugerir/WhatsApp (se inyecta una sola vez)
     let callupTools = document.getElementById('callup-quick-tools');
     if (!callupTools && list.parentNode) {
         callupTools = document.createElement('div');
@@ -1593,6 +1782,11 @@ window.renderCallupList = function() {
             <div class="admin-only flex gap-1.5">
                 <button type="button" onclick="window.selectAllCallup(true)" class="flex-1 py-1.5 rounded-lg bg-brand-50 dark:bg-brand-900/30 hover:bg-brand-100 text-brand-700 dark:text-brand-300 text-[10px] font-black uppercase tracking-wider transition">Todos</button>
                 <button type="button" onclick="window.selectAllCallup(false)" class="flex-1 py-1.5 rounded-lg bg-slate-200/70 dark:bg-slate-800 hover:bg-red-50 hover:text-red-500 text-slate-600 dark:text-slate-300 text-[10px] font-black uppercase tracking-wider transition">Ninguno</button>
+            </div>
+            <div class="admin-only grid grid-cols-3 gap-1.5">
+                <button type="button" onclick="window.suggestCallup()" class="py-1.5 px-2 rounded-lg bg-amber-50 dark:bg-amber-900/25 hover:bg-amber-100 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/50 text-[10px] font-black uppercase tracking-wider transition flex items-center justify-center gap-1" title="Sugerir convocatoria (70% entrenos / 30% desempeño)"><i class="fas fa-magic"></i> Sugerir</button>
+                <button type="button" onclick="window.copyMatchCallup('posible')" class="py-1.5 px-2 rounded-lg bg-emerald-50 dark:bg-emerald-900/25 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/50 text-[10px] font-black uppercase tracking-wider transition flex items-center justify-center gap-1" title="Copiar como Posible Convocatoria"><i class="fab fa-whatsapp"></i> Posible</button>
+                <button type="button" onclick="window.copyMatchCallup('oficial')" class="py-1.5 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-black uppercase tracking-wider transition flex items-center justify-center gap-1 shadow-sm" title="Copiar como Convocatoria Oficial"><i class="fab fa-whatsapp"></i> Oficial</button>
             </div>`;
         list.parentNode.insertBefore(callupTools, list);
     }
@@ -1627,8 +1821,10 @@ window.renderCallupList = function() {
         }
         const isC = (window.currentLineup || []).some(l => l.playerId === p.id), d = window.getDiscipline(p.id, t);
         const bg = d.suspended ? `<span class="bg-red-500 text-white text-[8px] px-1.5 py-0.5 rounded ml-2 font-black shadow-sm">SANC</span>` : (d.yellows > 0 ? `<span class="text-yellow-600 text-[10px] ml-1 font-black shadow-sm" title="${d.yellows} Amarillas">🟨${d.yellows}</span>` : '');
+        const sc = window._lastCallupScores && window._lastCallupScores.get(p.id);
+        const scoreTag = (window.isAdmin && sc) ? `<span class="bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/50 text-[9px] px-1.5 py-0.5 rounded ml-1 font-black shrink-0" title="Entrenos recientes: ${sc.recentAtt}/${sc.recentTotal}">${sc.totalScore}pts</span>` : '';
         const col = d.suspended ? 'text-red-500 line-through opacity-70' : 'text-slate-700 dark:text-slate-300';
-        list.innerHTML += `<div class="flex items-center gap-3 bg-white dark:bg-slate-800 p-2 rounded-lg border border-slate-200 dark:border-slate-700 transition-colors"><input type="checkbox" id="cb-${p.id}" ${isC ? 'checked' : ''} ${disAttr} onchange="window.handleCallupChange('${p.id}',this.checked)" class="rounded w-4 h-4 text-brand-600 border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 cursor-pointer"><label for="cb-${p.id}" class="truncate ${col} text-xs font-bold cursor-pointer flex-1">${p.isStaff ? '<i class="fas fa-user-tie text-purple-500 mr-1"></i> ' : ''}${p.number ? p.number + '-' : ''}${p.name} ${bg}</label></div>`;
+        list.innerHTML += `<div class="flex items-center gap-3 bg-white dark:bg-slate-800 p-2 rounded-lg border border-slate-200 dark:border-slate-700 transition-colors"><input type="checkbox" id="cb-${p.id}" ${isC ? 'checked' : ''} ${disAttr} onchange="window.handleCallupChange('${p.id}',this.checked)" class="rounded w-4 h-4 text-brand-600 border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 cursor-pointer"><label for="cb-${p.id}" class="truncate ${col} text-xs font-bold cursor-pointer flex-1">${p.isStaff ? '<i class="fas fa-user-tie text-purple-500 mr-1"></i> ' : ''}${p.number ? p.number + '-' : ''}${p.name} ${bg}</label>${scoreTag}</div>`;
     });
 
     if (list.innerHTML === '') {
@@ -2040,11 +2236,8 @@ window.exportPitchImage = async function() {
         await Promise.all(imgs.map(img => img.complete ? Promise.resolve() : new Promise(res => { img.onload = res; img.onerror = res; })));
 
         const posterCanvas = await html2canvas(wrapper, { backgroundColor: null, scale: 2.5, useCORS: true, allowTaint: true });
-        const a = document.createElement('a');
-        a.download = `Alineacion_NISUS_vs_${opponent.replace(/\s+/g, '_')}.png`;
-        a.href = posterCanvas.toDataURL('image/png');
-        a.click();
-        window.showToast("Póster de alineación exportado");
+        const res = await window.shareOrDownloadCanvas(posterCanvas, `Alineacion_NISUS_vs_${opponent.replace(/\s+/g, '_')}.png`, `Alineación NISUS FC vs ${opponent}`);
+        if (res !== 'cancelled') window.showToast(res === 'shared' ? 'Póster compartido' : 'Póster de alineación exportado');
     } catch (e) {
         p.style.borderRadius = ob;
         slots.forEach(s => s.style.visibility = '');
@@ -3580,11 +3773,8 @@ window.downloadReceiptFromTx = function(txId) {
             const imgs = Array.from(node.querySelectorAll('img'));
             await Promise.all(imgs.map(img => img.complete ? Promise.resolve() : new Promise(res => { img.onload = res; img.onerror = res; })));
             const cv = await html2canvas(node, { backgroundColor: null, scale: 3, useCORS: true, allowTaint: true });
-            const a = document.createElement('a');
-            a.download = `Recibo_NISUS_${(p.name || 'Jugador').replace(/\s+/g, '_')}_${refCode}.png`;
-            a.href = cv.toDataURL('image/png');
-            a.click();
-            window.showToast('Recibo descargado');
+            const res = await window.shareOrDownloadCanvas(cv, `Recibo_NISUS_${(p.name || 'Jugador').replace(/\s+/g, '_')}_${refCode}.png`, `Recibo NISUS FC · ${p.name || 'Jugador'}`);
+            if (res !== 'cancelled') window.showToast(res === 'shared' ? 'Recibo compartido' : 'Recibo descargado');
         } catch (e) {
             window.showToast('Error al generar recibo', true);
         } finally {
@@ -4483,13 +4673,10 @@ window.exportBestXI = function() {
     const btn = document.getElementById('btn-export-best-xi');
     if (!node || typeof html2canvas === 'undefined') return window.showToast('No se pudo generar la imagen', true);
     if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Generando...'; }
-    html2canvas(node, { backgroundColor: '#020617', scale: 2.5, useCORS: true, allowTaint: true }).then(cv => {
-        const a = document.createElement('a');
+   html2canvas(node, { backgroundColor: '#020617', scale: 2.5, useCORS: true, allowTaint: true }).then(async cv => {
         const modTag = window.currentFilter === 'f7' ? '7_Ideal_F7' : '11_Ideal';
-        a.download = `${modTag}_NISUS_FC.png`;
-        a.href = cv.toDataURL('image/png');
-        a.click();
-        window.showToast('XI Ideal descargado');
+        const res = await window.shareOrDownloadCanvas(cv, `${modTag}_NISUS_FC.png`, `${window.currentFilter === 'f7' ? '7 Ideal' : 'XI Ideal'} · NISUS FC`);
+        if (res !== 'cancelled') window.showToast(res === 'shared' ? 'XI Ideal compartido' : 'XI Ideal descargado');
     }).catch(() => {
         window.showToast('Error al exportar XI Ideal', true);
     }).finally(() => {
