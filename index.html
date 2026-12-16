@@ -906,7 +906,8 @@
             <!-- Botones Pestañas: El botón de Cobros solo se ve si eres Admin -->
             <div class="flex gap-2 bg-white dark:bg-darkcard p-1.5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm w-full sm:w-auto sm:inline-flex">
                 <button onclick="window.switchFinancesTab('resumen')" id="fin-tab-btn-resumen" class="flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-sm font-bold transition flex items-center justify-center gap-2 bg-brand-600 text-white shadow-sm"><i class="fas fa-chart-pie"></i> Resumen</button>
-                <button onclick="window.switchFinancesTab('cobros')" id="fin-tab-btn-cobros" class="admin-only flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-sm font-bold transition flex items-center justify-center gap-2 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800"><i class="fas fa-hand-holding-dollar"></i> Cobros</button>            
+                <button onclick="window.switchFinancesTab('graficos')" id="fin-tab-btn-graficos" class="flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-sm font-bold transition flex items-center justify-center gap-2 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800"><i class="fas fa-chart-bar"></i> Gráficos</button>
+                <button onclick="window.switchFinancesTab('cobros')" id="fin-tab-btn-cobros" class="admin-only flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-sm font-bold transition flex items-center justify-center gap-2 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800"><i class="fas fa-hand-holding-dollar"></i> Cobros</button>
             </div>
             
             <!-- PESTAÑA: RESUMEN (Visible para todos) -->
@@ -1001,6 +1002,30 @@
                 </div>
             </div>
 
+           <!-- PESTAÑA: GRÁFICOS (Flujo de caja y egresos) -->
+            <div id="fin-tab-graficos" class="hidden space-y-6 section-fade-in">
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="bg-white dark:bg-darkcard rounded-2xl shadow-soft dark:shadow-soft-dark border border-slate-200 dark:border-slate-800 p-6">
+                        <div class="mb-4">
+                            <h3 class="font-black text-slate-800 dark:text-white text-base flex items-center gap-2"><i class="fas fa-chart-bar text-emerald-500"></i> Flujo de Caja (Últimos 6 Meses)</h3>
+                            <p class="text-xs text-slate-400 font-medium mt-0.5">Comparativa mensual de ingresos reales vs egresos</p>
+                        </div>
+                        <div class="relative w-full h-72">
+                            <canvas id="cashflow-chart-fin"></canvas>
+                        </div>
+                    </div>
+                    <div class="bg-white dark:bg-darkcard rounded-2xl shadow-soft dark:shadow-soft-dark border border-slate-200 dark:border-slate-800 p-6">
+                        <div class="mb-4">
+                            <h3 class="font-black text-slate-800 dark:text-white text-base flex items-center gap-2"><i class="fas fa-chart-pie text-red-500"></i> Distribución de Egresos</h3>
+                            <p class="text-xs text-slate-400 font-medium mt-0.5">En qué se ha invertido el dinero del club</p>
+                        </div>
+                        <div class="relative w-full h-72">
+                            <canvas id="expenses-donut-chart-fin"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <!-- PESTAÑA: COBROS (Solo accesible y visible para Admin) -->
             <div id="fin-tab-cobros" class="hidden space-y-8 section-fade-in admin-only">
                 <div class="bg-gradient-to-br from-brand-50 to-slate-50 dark:from-brand-900/20 dark:to-slate-900/50 rounded-2xl border border-brand-100 dark:border-brand-900/30 p-6">
@@ -1013,10 +1038,11 @@
                     </div>
                 </div>
 
-               <div class="flex flex-wrap gap-3">
+                <div class="flex flex-wrap gap-3">
                     <button onclick="window.newTransaction('income')" class="admin-only flex-1 sm:flex-none bg-green-500 hover:bg-green-600 text-white px-5 py-3 rounded-xl font-bold transition flex items-center justify-center gap-2 shadow-sm"><i class="fas fa-arrow-down"></i> Registrar Ingreso</button>
                     <button onclick="window.newTransaction('expense')" class="admin-only flex-1 sm:flex-none bg-red-500 hover:bg-red-600 text-white px-5 py-3 rounded-xl font-bold transition flex items-center justify-center gap-2 shadow-sm"><i class="fas fa-arrow-up"></i> Registrar Egreso</button>
                     <button onclick="window.newTransaction('income'); document.getElementById('f-category').value='Cobro Manual'; document.getElementById('f-desc').value='Arbitraje'; window.toggleMatchSelect();" class="admin-only flex-1 sm:flex-none bg-amber-500 hover:bg-amber-600 text-white px-5 py-3 rounded-xl font-bold transition flex items-center justify-center gap-2 shadow-sm"><i class="fas fa-hand-holding-dollar"></i> Cobro Manual</button>
+                    <button onclick="window.openGroupChargeModal()" class="admin-only flex-1 sm:flex-none bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-3 rounded-xl font-bold transition flex items-center justify-center gap-2 shadow-sm"><i class="fas fa-users-cog"></i> Cobro Grupal</button>
                 </div>
 
                 <div class="bg-white dark:bg-darkcard rounded-2xl shadow-soft dark:shadow-soft-dark border border-slate-200 dark:border-slate-800 overflow-hidden">
