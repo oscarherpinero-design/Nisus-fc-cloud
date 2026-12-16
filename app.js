@@ -3423,7 +3423,8 @@ window.renderFinances = function() {
         if (b_bs) b_bs.textContent = ''; if (i_bs) i_bs.textContent = ''; if (e_bs) e_bs.textContent = '';
     }
 
-    if (window.currentFinTab === 'cobros' && typeof window.renderMonthlyDues === 'function') window.renderMonthlyDues();
+   const gcModal = document.getElementById('nisusGroupChargeModal');
+    if (gcModal && !gcModal.classList.contains('hidden') && typeof window.renderMonthlyDues === 'function') window.renderMonthlyDues();
 
    const debtorsList = document.getElementById('debtors-list');
     if (debtorsList) {
@@ -3841,7 +3842,29 @@ const paidCount = activePlayers.filter(p => { const t = window.finances.find(t =
 summaryEl.textContent = `${paidCount}/${activePlayers.length} pagadas · ${charged} cobradas`;
 }
 };
-window.openGroupChargeModal = function() {
+window.switchGroupChargeTab = function(tab = 'mensual') {
+    const pMensual = document.getElementById('gc-panel-mensual');
+    const pCustom = document.getElementById('gc-panel-custom');
+    const bMensual = document.getElementById('gc-tab-btn-mensual');
+    const bCustom = document.getElementById('gc-tab-btn-custom');
+    const activeCls = 'flex-1 py-2 px-3 rounded-xl text-xs font-black transition bg-indigo-600 text-white shadow-sm flex items-center justify-center gap-1.5';
+    const idleCls = 'flex-1 py-2 px-3 rounded-xl text-xs font-bold transition text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center gap-1.5';
+
+    if (tab === 'custom') {
+        if (pMensual) pMensual.classList.add('hidden');
+        if (pCustom) pCustom.classList.remove('hidden');
+        if (bMensual) bMensual.className = idleCls;
+        if (bCustom) bCustom.className = activeCls;
+    } else {
+        if (pCustom) pCustom.classList.add('hidden');
+        if (pMensual) pMensual.classList.remove('hidden');
+        if (bCustom) bCustom.className = idleCls;
+        if (bMensual) bMensual.className = activeCls;
+        if (typeof window.renderMonthlyDues === 'function') window.renderMonthlyDues();
+    }
+};
+
+window.openGroupChargeModal = function(defaultTab = 'mensual') {
     if (!window.isAdmin) return window.showToast('Solo administradores', true);
 
     let modal = document.getElementById('nisusGroupChargeModal');
@@ -3851,15 +3874,58 @@ window.openGroupChargeModal = function() {
         modal.className = 'hidden fixed inset-0 bg-slate-950/80 z-[95] flex items-center justify-center p-4 modal-animate';
         modal.onclick = (e) => { if (e.target === modal) modal.classList.add('hidden'); };
         modal.innerHTML = `
-            <div class="bg-white dark:bg-darkcard w-full max-w-lg rounded-3xl overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-700 flex flex-col max-h-[92vh]">
+            <div class="bg-white dark:bg-darkcard w-full max-w-2xl rounded-3xl overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-700 flex flex-col max-h-[92vh]">
                 <div class="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-900 shrink-0">
                     <div>
-                        <h3 class="font-black text-slate-900 dark:text-white text-base flex items-center gap-2"><i class="fas fa-users-cog text-indigo-500"></i> Cobro Grupal Personalizado</h3>
-                        <p class="text-[11px] text-slate-400 font-medium">Asigna un mismo cobro a varios jugadores en un paso</p>
+                        <h3 class="font-black text-slate-900 dark:text-white text-base flex items-center gap-2"><i class="fas fa-users-cog text-indigo-500"></i> Cobro Grupal</h3>
+                        <p class="text-[11px] text-slate-400 font-medium">Gestiona cuotas mensuales o cobros personalizados</p>
                     </div>
                     <button type="button" onclick="document.getElementById('nisusGroupChargeModal').classList.add('hidden')" class="w-8 h-8 rounded-full bg-slate-200/80 dark:bg-slate-800 text-slate-500 hover:text-red-500 flex items-center justify-center"><i class="fas fa-times"></i></button>
                 </div>
-                <form id="group-charge-form" onsubmit="window.submitGroupCharge(event)" class="p-5 space-y-4 overflow-y-auto custom-scroll">
+
+                <!-- Pestañas internas -->
+                <div class="px-5 pt-4 pb-2 shrink-0">
+                    <div class="flex gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800">
+                        <button type="button" id="gc-tab-btn-mensual" onclick="window.switchGroupChargeTab('mensual')" class="flex-1 py-2 px-3 rounded-xl text-xs font-black transition bg-indigo-600 text-white shadow-sm flex items-center justify-center gap-1.5">
+                            <i class="fas fa-calendar-check"></i> Cuotas Mensuales
+                        </button>
+                        <button type="button" id="gc-tab-btn-custom" onclick="window.switchGroupChargeTab('custom')" class="flex-1 py-2 px-3 rounded-xl text-xs font-bold transition text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center gap-1.5">
+                            <i class="fas fa-sliders-h"></i> Personalizado
+                        </button>
+                    </div>
+                </div>
+
+                <!-- PANEL 1: CUOTAS MENSUALES -->
+                <div id="gc-panel-mensual" class="p-5 pt-3 space-y-4 overflow-y-auto custom-scroll">
+                    <div class="bg-slate-50 dark:bg-slate-900/60 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-3">
+                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Mes</label>
+                                <input type="month" id="dues-month" class="input-premium py-2 text-xs w-full" onchange="window.renderMonthlyDues()">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Cuota $</label>
+                                <input type="number" step="0.01" min="0" id="dues-amount" placeholder="0.00" class="input-premium py-2 text-xs font-black w-full" onchange="window.renderMonthlyDues()">
+                            </div>
+                            <div class="col-span-2 sm:col-span-1">
+                                <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Límite ($→€)</label>
+                                <div class="flex gap-1.5">
+                                    <input type="date" id="dues-due-date" class="input-premium py-2 text-xs flex-1 min-w-0">
+                                    <button type="button" onclick="window.updateMonthlyDuesDeadline()" class="bg-slate-200 dark:bg-slate-800 hover:bg-brand-100 dark:hover:bg-brand-900/40 text-slate-700 dark:text-slate-200 px-2.5 py-2 rounded-xl text-xs font-bold transition shadow-sm shrink-0" title="Guardar fecha límite"><i class="fas fa-save"></i></button>
+                                </div>
+                            </div>
+                        </div>
+                        <button type="button" onclick="window.chargeMonthlyDues()" class="w-full bg-brand-600 hover:bg-brand-700 text-white py-2.5 px-4 rounded-xl font-black transition flex items-center justify-center gap-2 shadow-sm text-xs uppercase tracking-wider">
+                            <i class="fas fa-bolt"></i> Generar a Seleccionados
+                        </button>
+                    </div>
+
+                    <div id="monthly-dues-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+                    <div id="dues-summary" class="px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800 text-xs font-bold text-slate-500 dark:text-slate-400"></div>
+                </div>
+
+                <!-- PANEL 2: COBRO GRUPAL PERSONALIZADO -->
+                <form id="gc-panel-custom" onsubmit="window.submitGroupCharge(event)" class="hidden p-5 pt-3 space-y-4 overflow-y-auto custom-scroll">
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                             <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">Categoría *</label>
@@ -3916,8 +3982,8 @@ window.openGroupChargeModal = function() {
         document.body.appendChild(modal);
     }
 
-    const form = document.getElementById('group-charge-form');
-    if (form) form.reset();
+    const customForm = document.getElementById('gc-panel-custom');
+    if (customForm) customForm.reset();
     document.getElementById('gc-date').value = new Date().toISOString().split('T')[0];
     document.getElementById('gc-rate-mode').value = 'eur';
 
@@ -3935,6 +4001,7 @@ window.openGroupChargeModal = function() {
             </label>`).join('');
 
     window.updateGroupChargeSummary();
+    window.switchGroupChargeTab(defaultTab);
     modal.classList.remove('hidden');
 };
 
