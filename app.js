@@ -3015,11 +3015,11 @@ window.deleteTransaction = function(id) {
 };
 window.switchFinancesTab = function(tab) {
     window.currentFinTab = tab;
-    const baseClass = "flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-sm font-bold transition flex items-center justify-center gap-2 ";
+    const baseClass = "flex-1 sm:flex-none px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 whitespace-nowrap shrink-0 ";
     const activeClass = baseClass + "bg-brand-600 text-white shadow-sm";
     const inactiveClass = baseClass + "text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800";
 
-    ['resumen', 'graficos', 'cobros'].forEach(t => {
+    ['resumen', 'movimientos', 'graficos', 'cobros'].forEach(t => {
         const panel = document.getElementById('fin-tab-' + t);
         const btn = document.getElementById('fin-tab-btn-' + t);
         if (panel) panel.classList.toggle('hidden', t !== tab);
@@ -7308,25 +7308,7 @@ window.getPendingReportsForPlayer = function(playerId, specificDebtId = null) {
     return list.filter(r => r.specificDebtId === specificDebtId);
 };
 
-window.ensurePagoMovilAdminBtn = function() {
-    const payBtn = document.querySelector('#finances button[onclick*="openReportPaymentModal"]');
-    if (!payBtn || !payBtn.parentNode) return;
-    let cfgBtn = document.getElementById('btn-config-pagomovil');
-    if (!cfgBtn) {
-        cfgBtn = document.createElement('button');
-        cfgBtn.id = 'btn-config-pagomovil';
-        cfgBtn.type = 'button';
-        cfgBtn.onclick = window.openPagoMovilConfigModal;
-        cfgBtn.title = 'Configurar datos de Pago Móvil';
-        cfgBtn.className = `admin-only ${window.isAdmin ? '' : 'force-hidden'} px-3.5 py-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-sky-50 dark:hover:bg-sky-900/30 text-slate-600 dark:text-slate-300 hover:text-sky-600 dark:hover:text-sky-400 font-bold text-sm transition flex items-center justify-center gap-1.5 shrink-0 border border-slate-200 dark:border-slate-700`;
-        cfgBtn.innerHTML = '<i class="fas fa-cog text-sky-500"></i><span class="hidden sm:inline">Pago Móvil</span>';
-        payBtn.parentNode.insertBefore(cfgBtn, payBtn);
-    } else {
-        if (window.isAdmin) cfgBtn.classList.remove('force-hidden');
-        else cfgBtn.classList.add('force-hidden');
-    }
-};
-
+window.ensurePagoMovilAdminBtn = function() {};
 window.openPagoMovilConfigModal = function() {
     if (!window.isAdmin) return window.showToast('Solo administradores', true);
     let modal = document.getElementById('nisusPagoMovilConfigModal');
