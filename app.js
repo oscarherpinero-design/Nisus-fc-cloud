@@ -3014,17 +3014,21 @@ window.deleteTransaction = function(id) {
     });
 };
 window.switchFinancesTab = function(tab) {
-window.currentFinTab = tab;
-const tabResumen = document.getElementById('fin-tab-resumen'), tabCobros = document.getElementById('fin-tab-cobros');
-if(tabResumen) tabResumen.classList.add('hidden'); if(tabCobros) tabCobros.classList.add('hidden');
-const baseClass = "flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-sm font-bold transition flex items-center justify-center gap-2 ";
-const activeClass = baseClass + "bg-brand-600 text-white shadow-sm";
-const inactiveClass = baseClass + "text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800";
-const btnResumen = document.getElementById('fin-tab-btn-resumen'), btnCobros = document.getElementById('fin-tab-btn-cobros');
-if(btnResumen) btnResumen.className = inactiveClass; if(btnCobros) btnCobros.className = "admin-only " + inactiveClass;
-const activeTab = document.getElementById('fin-tab-' + tab), activeBtn = document.getElementById('fin-tab-btn-' + tab);
-if(activeTab) activeTab.classList.remove('hidden'); if(activeBtn) activeBtn.className = (tab === 'cobros' ? "admin-only " : "") + activeClass;
-window.renderFinances();
+    window.currentFinTab = tab;
+    const baseClass = "flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-sm font-bold transition flex items-center justify-center gap-2 ";
+    const activeClass = baseClass + "bg-brand-600 text-white shadow-sm";
+    const inactiveClass = baseClass + "text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800";
+
+    ['resumen', 'graficos', 'cobros'].forEach(t => {
+        const panel = document.getElementById('fin-tab-' + t);
+        const btn = document.getElementById('fin-tab-btn-' + t);
+        if (panel) panel.classList.toggle('hidden', t !== tab);
+        if (btn) {
+            const prefix = t === 'cobros' ? 'admin-only ' : '';
+            btn.className = prefix + (t === tab ? activeClass : inactiveClass);
+        }
+    });
+    window.renderFinances();
 };
 window.getValidCashAmount = function(t) {
     if (!t) return 0;
@@ -3088,17 +3092,15 @@ window.copyGroupMessage = function() {
     const enMora = [], enPlazo = [];
     window.players.filter(p => !p.isStaff && (p.status === 'active' || !p.status)).sort((a, b) => (a.name || '').localeCompare(b.name || '')).forEach(p => {
         const d = window.getPlayerDebts(p.id);
-        let totalFiltered = 0;
-        if (debtFilter === 'all') {
-            totalFiltered = d.total;
-        } else {
-            const filtered = d.debts.filter(x => window.matchesDebtFilter(x, debtFilter));
-            totalFiltered = filtered.reduce((sum, x) => sum + x.amount, 0);
-        }
+        const filtered = debtFilter === 'all'
+            ? d.debts
+            : d.debts.filter(x => window.matchesDebtFilter(x, debtFilter));
+        const totalFiltered = filtered.reduce((sum, x) => sum + x.amount, 0);
         if (totalFiltered > 0.01) {
+            const sym = typeof window.getDebtsListSymbol === 'function' ? window.getDebtsListSymbol(filtered) : '$';
             const mor = window.getMorosityStatus(p.id);
-            if (mor.status === 'mora') enMora.push(`🔴 ${p.name}: $${totalFiltered.toFixed(2)}`);
-            else enPlazo.push(`🟡 ${p.name}: $${totalFiltered.toFixed(2)}`);
+            if (mor.status === 'mora') enMora.push(`🔴 ${p.name}: ${sym}${totalFiltered.toFixed(2)}`);
+            else enPlazo.push(`🟡 ${p.name}: ${sym}${totalFiltered.toFixed(2)}`);
         }
     });
 
@@ -3466,7 +3468,7 @@ window.renderFinances = function() {
     }
     if (typeof window.renderTransactionsHistory === 'function') window.renderTransactionsHistory(false);
 
-    if (window.currentFinTab === 'resumen' || !window.currentFinTab) {
+    if (window.currentFinTab === 'graficos') {
         requestAnimationFrame(() => {
             if (typeof window.renderCashflowChart === 'function') window.renderCashflowChart();
             if (typeof window.renderExpensesDonutChart === 'function') window.renderExpensesDonutChart();
@@ -3589,19 +3591,24 @@ window.renderTransactionsHistory = function(keepLimit = false) {
     }
 };
 window.openPaySpecific = function(playerId) {
-if (!window.isAdmin) return window.showToast('Solo los administradores pueden registrar cobros', true);
-const p = window.players.find(x => x.id === playerId); if (!p) return;
-document.getElementById('pay-spec-name').textContent = p.name;
-const list = document.getElementById('pay-spec-list'); const debts = window.getPlayerDebts(playerId);
-list.innerHTML = '';
-if (debts.debts.length === 0) { list.innerHTML = '<p class="text-center text-sm text-slate-500 py-6">Sin deudas pendientes</p>'; }
-else {
-debts.debts.forEach(d => {
-const dStr = (d.date && d.date.includes('-')) ? new Date(d.date+'T12:00:00').toLocaleDateString('es-ES',{day:'2-digit',month:'short',year:'numeric'}) : 'Saldo acumulado';
-list.innerHTML += `<div class="flex justify-between items-center bg-slate-50 dark:bg-slate-800 p-3 rounded-xl mb-2 border border-slate-200 dark:border-slate-700"><div class="flex-1 min-w-0 pr-2"><p class="text-xs font-bold text-slate-700 dark:text-slate-300 truncate" title="${d.desc}">${d.desc}</p><p class="text-[10px] text-slate-400">${dStr}</p></div><div class="flex items-center gap-2 shrink-0"><span class="text-slate-400 font-bold text-xs">$</span><input type="number" id="pay-amt-${d.id}" value="${d.amount.toFixed(2)}" max="${d.amount.toFixed(2)}" step="0.01" class="w-16 sm:w-20 py-1.5 px-2 text-right text-sm font-black text-red-500 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-lg outline-none focus:ring-2 focus:ring-brand-500 shadow-sm"><button onclick="window.processSpecificPayment('${playerId}', '${d.id}', ${d.amount})" class="admin-only bg-green-500 hover:bg-green-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition shadow-sm">Abonar</button></div></div>`;
-});
-}
-document.getElementById('pay-spec-total').textContent = `${debts.total.toFixed(2)}`; document.getElementById('modalPaySpecific').classList.remove('hidden'); window.updateAdminUI();
+    if (!window.isAdmin) return window.showToast('Solo los administradores pueden registrar cobros', true);
+    const p = window.players.find(x => x.id === playerId); if (!p) return;
+    document.getElementById('pay-spec-name').textContent = p.name;
+    const list = document.getElementById('pay-spec-list'); const debts = window.getPlayerDebts(playerId);
+    const totalSym = typeof window.getDebtsListSymbol === 'function' ? window.getDebtsListSymbol(debts.debts) : '$';
+    list.innerHTML = '';
+    if (debts.debts.length === 0) {
+        list.innerHTML = '<p class="text-center text-sm text-slate-500 py-6">Sin deudas pendientes</p>';
+    } else {
+        debts.debts.forEach(d => {
+            const sym = typeof window.getDebtCurrencySymbol === 'function' ? window.getDebtCurrencySymbol(d) : '$';
+            const dStr = (d.date && d.date.includes('-')) ? new Date(d.date + 'T12:00:00').toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Saldo acumulado';
+            list.innerHTML += `<div class="flex justify-between items-center bg-slate-50 dark:bg-slate-800 p-3 rounded-xl mb-2 border border-slate-200 dark:border-slate-700"><div class="flex-1 min-w-0 pr-2"><p class="text-xs font-bold text-slate-700 dark:text-slate-300 truncate" title="${d.desc}">${d.desc}</p><p class="text-[10px] text-slate-400">${dStr}</p></div><div class="flex items-center gap-2 shrink-0"><span class="text-slate-400 font-bold text-xs">${sym}</span><input type="number" id="pay-amt-${d.id}" value="${d.amount.toFixed(2)}" max="${d.amount.toFixed(2)}" step="0.01" class="w-16 sm:w-20 py-1.5 px-2 text-right text-sm font-black text-red-500 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-lg outline-none focus:ring-2 focus:ring-brand-500 shadow-sm"><button onclick="window.processSpecificPayment('${playerId}', '${d.id}', ${d.amount})" class="admin-only bg-green-500 hover:bg-green-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition shadow-sm">Abonar</button></div></div>`;
+        });
+    }
+    document.getElementById('pay-spec-total').textContent = `${totalSym}${debts.total.toFixed(2)}`;
+    document.getElementById('modalPaySpecific').classList.remove('hidden');
+    window.updateAdminUI();
 };
 window.processSpecificPayment = function(playerId, debtId, maxAmount) {
 const inputEl = document.getElementById(`pay-amt-${debtId}`); if (!inputEl) return;
@@ -3833,6 +3840,184 @@ const charged = activePlayers.filter(p => window.finances.find(t => t.category =
 const paidCount = activePlayers.filter(p => { const t = window.finances.find(t => t.category === 'Cuota Mensual' && t.duesMonth === month && t.playerId === p.id); return t && t.isPaid; }).length;
 summaryEl.textContent = `${paidCount}/${activePlayers.length} pagadas · ${charged} cobradas`;
 }
+};
+window.openGroupChargeModal = function() {
+    if (!window.isAdmin) return window.showToast('Solo administradores', true);
+
+    let modal = document.getElementById('nisusGroupChargeModal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'nisusGroupChargeModal';
+        modal.className = 'hidden fixed inset-0 bg-slate-950/80 z-[95] flex items-center justify-center p-4 modal-animate';
+        modal.onclick = (e) => { if (e.target === modal) modal.classList.add('hidden'); };
+        modal.innerHTML = `
+            <div class="bg-white dark:bg-darkcard w-full max-w-lg rounded-3xl overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-700 flex flex-col max-h-[92vh]">
+                <div class="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-900 shrink-0">
+                    <div>
+                        <h3 class="font-black text-slate-900 dark:text-white text-base flex items-center gap-2"><i class="fas fa-users-cog text-indigo-500"></i> Cobro Grupal Personalizado</h3>
+                        <p class="text-[11px] text-slate-400 font-medium">Asigna un mismo cobro a varios jugadores en un paso</p>
+                    </div>
+                    <button type="button" onclick="document.getElementById('nisusGroupChargeModal').classList.add('hidden')" class="w-8 h-8 rounded-full bg-slate-200/80 dark:bg-slate-800 text-slate-500 hover:text-red-500 flex items-center justify-center"><i class="fas fa-times"></i></button>
+                </div>
+                <form id="group-charge-form" onsubmit="window.submitGroupCharge(event)" class="p-5 space-y-4 overflow-y-auto custom-scroll">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">Categoría *</label>
+                            <select id="gc-category" class="input-premium py-2.5 text-xs font-bold">
+                                <option value="Cobro Manual">Cobro Manual</option>
+                                <option value="Inscripción">Inscripción</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">Tasa de Cobro *</label>
+                            <select id="gc-rate-mode" onchange="window.updateGroupChargeSummary()" class="input-premium py-2.5 text-xs font-bold">
+                                <option value="eur">BCV Euro (€)</option>
+                                <option value="usd">BCV Dólar ($)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">Concepto / Descripción *</label>
+                        <input type="text" id="gc-desc" required class="input-premium py-2.5 text-sm" placeholder="Ej. Inscripción Torneo, Uniforme, Alquiler Cancha...">
+                    </div>
+                    <div class="grid grid-cols-3 gap-3">
+                        <div>
+                            <label id="gc-amount-lbl" class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">Monto (€) *</label>
+                            <input type="number" step="0.01" min="0.01" id="gc-amount" oninput="window.updateGroupChargeSummary()" required placeholder="0.00" class="input-premium py-2.5 font-black text-base">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">Fecha *</label>
+                            <input type="date" id="gc-date" required class="input-premium py-2.5 text-xs px-2">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">Límite (Opc.)</label>
+                            <input type="date" id="gc-due-date" class="input-premium py-2.5 text-xs px-2">
+                        </div>
+                    </div>
+                    <div>
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                            <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Jugadores a Cobrar</label>
+                            <div class="flex items-center gap-1">
+                                <button type="button" onclick="window.selectGroupChargePlayers('all')" class="px-2 py-1 rounded-lg bg-brand-50 dark:bg-brand-900/30 text-brand-700 dark:text-brand-300 text-[10px] font-black">Todos</button>
+                                <button type="button" onclick="window.selectGroupChargePlayers('f11')" class="px-2 py-1 rounded-lg bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 text-[10px] font-black">F11</button>
+                                <button type="button" onclick="window.selectGroupChargePlayers('f7')" class="px-2 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 text-[10px] font-black">F7</button>
+                                <button type="button" onclick="window.selectGroupChargePlayers('none')" class="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 text-[10px] font-black">Ninguno</button>
+                            </div>
+                        </div>
+                        <div id="gc-players-list" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-52 overflow-y-auto custom-scroll p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700"></div>
+                        <p id="gc-summary" class="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 mt-2"></p>
+                    </div>
+                    <div class="flex gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                        <button type="button" onclick="document.getElementById('nisusGroupChargeModal').classList.add('hidden')" class="flex-1 py-3 rounded-xl font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs">Cancelar</button>
+                        <button type="submit" id="btn-submit-gc" class="flex-1 py-3 rounded-xl font-black text-white bg-indigo-600 hover:bg-indigo-700 text-xs uppercase tracking-wider shadow-sm flex items-center justify-center gap-1.5"><i class="fas fa-bolt"></i> Generar Cobros</button>
+                    </div>
+                </form>
+            </div>`;
+        document.body.appendChild(modal);
+    }
+
+    const form = document.getElementById('group-charge-form');
+    if (form) form.reset();
+    document.getElementById('gc-date').value = new Date().toISOString().split('T')[0];
+    document.getElementById('gc-rate-mode').value = 'eur';
+
+    const listEl = document.getElementById('gc-players-list');
+    const activePlayers = (window.players || [])
+        .filter(p => p && !p.isStaff && (p.status === 'active' || !p.status))
+        .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+
+    listEl.innerHTML = activePlayers.length === 0
+        ? '<p class="col-span-full text-xs text-slate-400 italic text-center py-4">No hay jugadores activos</p>'
+        : activePlayers.map(p => `
+            <label class="flex items-center gap-2.5 p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 cursor-pointer hover:border-indigo-300 transition">
+                <input type="checkbox" class="gc-player-cb rounded text-indigo-600 w-4 h-4 shrink-0" value="${p.id}" data-f11="${p.availableF11 ? '1' : '0'}" data-f7="${p.availableF7 ? '1' : '0'}" checked onchange="window.updateGroupChargeSummary()">
+                <span class="text-xs font-bold text-slate-700 dark:text-slate-200 truncate">${p.number ? '#' + p.number + ' ' : ''}${p.name}</span>
+            </label>`).join('');
+
+    window.updateGroupChargeSummary();
+    modal.classList.remove('hidden');
+};
+
+window.selectGroupChargePlayers = function(mode) {
+    document.querySelectorAll('.gc-player-cb').forEach(cb => {
+        if (mode === 'all') cb.checked = true;
+        else if (mode === 'none') cb.checked = false;
+        else if (mode === 'f11') cb.checked = cb.dataset.f11 === '1';
+        else if (mode === 'f7') cb.checked = cb.dataset.f7 === '1';
+    });
+    window.updateGroupChargeSummary();
+};
+
+window.updateGroupChargeSummary = function() {
+    const rateMode = document.getElementById('gc-rate-mode')?.value || 'eur';
+    const sym = rateMode === 'eur' ? '€' : '$';
+    const lbl = document.getElementById('gc-amount-lbl');
+    if (lbl) lbl.textContent = `Monto (${sym}) *`;
+
+    const checked = document.querySelectorAll('.gc-player-cb:checked').length;
+    const amt = parseFloat(document.getElementById('gc-amount')?.value) || 0;
+    const sumEl = document.getElementById('gc-summary');
+    if (sumEl) {
+        sumEl.textContent = checked > 0
+            ? `${checked} ${checked === 1 ? 'jugador seleccionado' : 'jugadores seleccionados'}${amt > 0 ? ` · Total a generar: ${sym}${(checked * amt).toFixed(2)}` : ''}`
+            : 'Selecciona al menos un jugador';
+    }
+};
+
+window.submitGroupCharge = async function(e) {
+    e.preventDefault();
+    if (!window.isAdmin) return window.showToast('Solo Lectura', true);
+
+    const category = document.getElementById('gc-category').value || 'Cobro Manual';
+    const rateMode = document.getElementById('gc-rate-mode').value || 'eur';
+    const description = document.getElementById('gc-desc').value.trim();
+    const amount = parseFloat(document.getElementById('gc-amount').value);
+    const date = document.getElementById('gc-date').value;
+    const dueDate = document.getElementById('gc-due-date')?.value || '';
+
+    if (!description) return window.showToast('Escribe el concepto del cobro', true);
+    if (isNaN(amount) || amount <= 0) return window.showToast('Ingresa un monto válido', true);
+
+    const selectedIds = Array.from(document.querySelectorAll('.gc-player-cb:checked')).map(cb => cb.value);
+    if (selectedIds.length === 0) return window.showToast('Selecciona al menos un jugador', true);
+
+    const btn = document.getElementById('btn-submit-gc');
+    if (btn) { btn.disabled = true; btn.textContent = 'Generando...'; }
+
+    const batch = db.batch();
+    selectedIds.forEach(pid => {
+        const p = (window.players || []).find(x => x && x.id === pid);
+        const finId = window.generateId();
+        batch.set(db.collection(window.financesPath).doc(finId), {
+            id: finId,
+            type: 'income',
+            amount: Number(amount.toFixed(2)),
+            date,
+            dueDate,
+            rateMode,
+            category,
+            description,
+            matchId: null,
+            playerId: pid,
+            isPaid: false
+        });
+        if (p) {
+            batch.set(db.collection(window.playersPath).doc(pid), {
+                debtAmount: Number(((parseFloat(p.debtAmount) || 0) + amount).toFixed(2)),
+                isPaidUp: false
+            }, { merge: true });
+        }
+    });
+
+    try {
+        await batch.commit();
+        document.getElementById('nisusGroupChargeModal').classList.add('hidden');
+        window.showToast(`Cobro grupal generado para ${selectedIds.length} jugador(es)`);
+    } catch (err) {
+        window.showToast('Error al generar cobro grupal', true);
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-bolt"></i> Generar Cobros'; }
+    }
 };
 window.chargeMonthlyDues = async function() {
     if (!window.isAdmin) return window.showToast('Solo Lectura', true);
@@ -5771,17 +5956,19 @@ window.openPlayerFinancialReport = function(playerId) {
     if (!p) return;
 
     const dData = window.getPlayerDebts(playerId);
+    const totalSym = typeof window.getDebtsListSymbol === 'function' ? window.getDebtsListSymbol(dData.debts) : '$';
     const paidTxs = (window.finances || []).filter(t => t.playerId === playerId && t.type === 'income' && window.getValidCashAmount(t) > 0);
     const totalPaid = paidTxs.reduce((s, t) => s + (parseFloat(t.amount) || 0), 0);
 
     document.getElementById('pf-player-name').textContent = p.name;
-    document.getElementById('pf-debt').textContent = `$${dData.total.toFixed(2)}`;
+    document.getElementById('pf-debt').textContent = `${totalSym}${dData.total.toFixed(2)}`;
     document.getElementById('pf-paid').textContent = `$${totalPaid.toFixed(2)}`;
 
     const listEl = document.getElementById('pf-transactions-list');
     listEl.innerHTML = '';
 
     dData.debts.forEach(d => {
+        const sym = typeof window.getDebtCurrencySymbol === 'function' ? window.getDebtCurrencySymbol(d) : '$';
         const dStr = (d.date && d.date.includes('-')) ? new Date(d.date + 'T12:00:00').toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Pendiente';
         listEl.innerHTML += `
             <li class="px-5 py-3.5 flex justify-between items-center bg-red-50/40 dark:bg-red-900/10">
@@ -5790,7 +5977,7 @@ window.openPlayerFinancialReport = function(playerId) {
                     <p class="text-[10px] text-red-500 font-bold uppercase">${dStr} · Por Pagar</p>
                 </div>
                 <div class="flex items-center gap-2 shrink-0">
-                    <span class="font-black text-sm text-red-600 dark:text-red-400">$${d.amount.toFixed(2)}</span>
+                    <span class="font-black text-sm text-red-600 dark:text-red-400">${sym}${d.amount.toFixed(2)}</span>
                     <button onclick="window.forgiveSpecificDebt('${p.id}', '${d.id}', ${d.amount}); document.getElementById('modal-player-finances').classList.add('hidden');" class="text-slate-400 hover:text-red-500 text-xs p-1" title="Anular deuda"><i class="fas fa-trash-alt"></i></button>
                 </div>
             </li>`;
@@ -6093,7 +6280,10 @@ window.renderFinancesTicker = function() {
     const debtors = [];
     (window.players || []).filter(p => p && !p.isStaff && (p.status === 'active' || !p.status)).forEach(p => {
         const d = window.getPlayerDebts(p.id);
-        if (d.total > 0.01) debtors.push({ id: p.id, name: (p.name || 'Jugador').trim(), total: d.total });
+        if (d.total > 0.01) {
+            const sym = typeof window.getDebtsListSymbol === 'function' ? window.getDebtsListSymbol(d.debts) : '$';
+            debtors.push({ id: p.id, name: (p.name || 'Jugador').trim(), total: d.total, sym });
+        }
     });
     debtors.sort((a, b) => b.total - a.total);
 
@@ -6105,7 +6295,7 @@ window.renderFinancesTicker = function() {
     const items = debtors.map(d => {
         const bsTxt = window.currentExchangeRate ? ` <span class="text-[10px] text-slate-400 font-medium">(≈ ${(d.total * window.currentExchangeRate).toFixed(2)} Bs)</span>` : '';
         const clickAttr = window.isAdmin ? `onclick="window.openPaySpecific('${d.id}')" class="inline-flex items-center gap-2 px-5 text-xs cursor-pointer hover:opacity-75 transition"` : `class="inline-flex items-center gap-2 px-5 text-xs"`;
-        return `<div ${clickAttr}><span class="w-2 h-2 rounded-full bg-red-500"></span><span class="font-bold text-slate-700 dark:text-slate-200">${d.name}:</span><span class="font-black text-red-600 dark:text-red-400">$${d.total.toFixed(2)}</span>${bsTxt}<span class="text-slate-300 dark:text-slate-700 ml-3">•</span></div>`;
+        return `<div ${clickAttr}><span class="w-2 h-2 rounded-full bg-red-500"></span><span class="font-bold text-slate-700 dark:text-slate-200">${d.name}:</span><span class="font-black text-red-600 dark:text-red-400">${d.sym}${d.total.toFixed(2)}</span>${bsTxt}<span class="text-slate-300 dark:text-slate-700 ml-3">•</span></div>`;
     });
     el.innerHTML = window.buildSmoothTicker(items, 4);
 };
