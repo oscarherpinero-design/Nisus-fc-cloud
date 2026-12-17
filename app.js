@@ -1314,17 +1314,44 @@ window.renderProfileFicha = function(p) {
     };
 };
 window.switchMatchTab = function(tabName) {
-const btnPizarra = document.getElementById('tab-btn-pizarra'), btnEventos = document.getElementById('tab-btn-eventos'), contentPizarra = document.getElementById('tab-content-pizarra'), contentEventos = document.getElementById('tab-content-eventos');
-if (tabName === 'pizarra') {
-btnPizarra.classList.replace('text-slate-500', 'text-brand-600'); btnPizarra.classList.replace('dark:text-slate-400', 'dark:text-brand-400'); btnPizarra.classList.replace('bg-transparent', 'bg-white'); btnPizarra.classList.replace('dark:bg-transparent', 'dark:bg-slate-800'); btnPizarra.classList.replace('border-transparent', 'border-brand-500');
-btnEventos.classList.replace('text-brand-600', 'text-slate-500'); btnEventos.classList.replace('dark:text-brand-400', 'dark:text-slate-400'); btnEventos.classList.replace('bg-white', 'bg-transparent'); btnEventos.classList.replace('dark:bg-slate-800', 'dark:bg-transparent'); btnEventos.classList.replace('border-brand-500', 'border-transparent');
-contentPizarra.classList.remove('hidden'); contentPizarra.classList.add('flex'); contentEventos.classList.add('hidden'); window.drawTacticalBoard();
-} else {
-btnEventos.classList.replace('text-slate-500', 'text-brand-600'); btnEventos.classList.replace('dark:text-slate-400', 'dark:text-brand-400'); btnEventos.classList.replace('bg-transparent', 'bg-white'); btnEventos.classList.replace('dark:bg-transparent', 'dark:bg-slate-800'); btnEventos.classList.replace('border-transparent', 'border-brand-500');
-btnPizarra.classList.replace('text-brand-600', 'text-slate-500'); btnPizarra.classList.replace('dark:text-brand-400', 'dark:text-slate-400'); btnPizarra.classList.replace('bg-white', 'bg-transparent'); btnPizarra.classList.replace('dark:bg-slate-800', 'dark:bg-transparent'); btnPizarra.classList.replace('border-brand-500', 'border-transparent');
-contentPizarra.classList.add('hidden'); contentPizarra.classList.remove('flex'); contentEventos.classList.remove('hidden');
-}
-}
+    if (tabName === 'datos' && !window.isAdmin) tabName = 'pizarra';
+    window.currentMatchTab = tabName;
+
+    const baseCls = 'flex-1 py-3.5 px-3 text-center text-xs font-black whitespace-nowrap border-b-2 transition-colors ';
+    const activeCls = baseCls + 'text-brand-600 dark:text-brand-400 bg-white dark:bg-slate-800 border-brand-500';
+    const idleCls = baseCls + 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 border-transparent bg-transparent';
+
+    ['datos', 'pizarra', 'eventos'].forEach(t => {
+        const btn = document.getElementById('tab-btn-' + t);
+        const panel = document.getElementById('tab-content-' + t);
+        if (btn) {
+            const prefix = t === 'datos' ? `admin-only ${window.isAdmin ? '' : 'force-hidden'} ` : '';
+            btn.className = prefix + (t === tabName ? activeCls : idleCls);
+        }
+        if (panel) {
+            if (t === 'pizarra') {
+                panel.classList.toggle('hidden', t !== tabName);
+                panel.classList.toggle('flex', t === tabName);
+            } else {
+                panel.classList.toggle('hidden', t !== tabName);
+            }
+        }
+    });
+
+    if (tabName === 'pizarra' && typeof window.drawTacticalBoard === 'function') {
+        window.drawTacticalBoard();
+    }
+
+    const form = document.getElementById('match-form');
+    if (form && !form._invalidTabWatcher) {
+        form._invalidTabWatcher = true;
+        form.addEventListener('invalid', () => {
+            if (window.isAdmin && window.currentMatchTab !== 'datos') {
+                window.switchMatchTab('datos');
+            }
+        }, true);
+    }
+};
 window._currentViewingMatchId = null;
 
 window.renderMatchReadOnlyView = function() {
@@ -1354,28 +1381,10 @@ window.renderMatchReadOnlyView = function() {
         titleEl.innerHTML = '<i class="fas fa-futbol text-brand-500 mr-2"></i>Ficha del Partido';
     }
 
-    // Ocultar únicamente los bloques de campos editables, dejando visibles Pizarra y Eventos
-    const oppEl = document.getElementById('m-opponent');
-    const pitchEl = document.getElementById('tactical-pitch');
-    const eventsEl = document.getElementById('m-events-list');
-    const tabBtnEl = document.getElementById('tab-btn-pizarra');
-
-    let container = form;
-    while (container && oppEl && pitchEl) {
-        const kids = Array.from(container.children).filter(c => c.id !== 'match-ro-hero');
-        const shared = kids.find(c => c.contains(oppEl) && c.contains(pitchEl));
-        if (shared) container = shared;
-        else break;
+    // En Modo Lectura solo se muestran Pizarra y Eventos debajo de la tarjeta resumen
+    if (window.currentMatchTab === 'datos' || !window.currentMatchTab) {
+        window.switchMatchTab('pizarra');
     }
-
-    Array.from(container.children).forEach(ch => {
-        if (ch.id === 'match-ro-hero') return;
-        const isKeep = (pitchEl && ch.contains(pitchEl)) || (eventsEl && ch.contains(eventsEl)) || (tabBtnEl && ch.contains(tabBtnEl));
-        if (!isKeep) {
-            ch.classList.add('hidden');
-            ch.dataset.roHidden = '1';
-        }
-    });
 
     if (!hero) {
         hero = document.createElement('div');
@@ -1473,7 +1482,7 @@ window._currentViewingMatchId = null;
 document.getElementById('match-form').reset(); document.getElementById('m-id').value = ''; document.getElementById('match-form-title').innerHTML = '<i class="fas fa-plus text-brand-500 mr-2"></i>Agendar Partido';
 document.getElementById('m-goals-us').value = ''; document.getElementById('m-goals-them').value = ''; document.getElementById('m-mvp').value = ''; document.getElementById('m-captain').value = ''; document.getElementById('m-opp-shirt').value = '#ff0000'; document.getElementById('m-opp-shorts').value = '#ff0000'; document.getElementById('m-opp-socks').value = '#ff0000'; document.getElementById('m-opp-gk').value = '#00ff00'; document.getElementById('m-kit').value = 'white_blue'; document.getElementById('m-modality').value = 'f11';
 window.currentLineup = []; window.currentEvents = [];
-window.toggleScoreFields(); window.renderCallupList(); window.updateFormationOptions(); window.drawTacticalBoard(); window.renderMatchEvents(); window.renderKitsPreview(); window.switchMatchTab('pizarra'); window.updateAdminUI(); window.showSection('matchForm');
+window.toggleScoreFields(); window.renderCallupList(); window.updateFormationOptions(); window.drawTacticalBoard(); window.renderMatchEvents(); window.renderKitsPreview(); window.switchMatchTab('datos'); window.updateAdminUI(); window.showSection('matchForm');
 };
 window.editMatch = function(id) {
 const m = window.matches.find(x => x.id === id); if(!m) return;
