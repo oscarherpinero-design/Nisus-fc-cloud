@@ -1303,42 +1303,41 @@
                 </div>
             </div>
         </section>
-     <section id="matches" class="hidden space-y-8">
-            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-2">
+     <section id="matches" class="hidden space-y-5 section-fade-in">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                 <div>
                     <h2 class="text-3xl font-black text-slate-900 dark:text-white tracking-tight" id="matches-title">Partidos</h2>
-                    <p class="text-slate-500 text-sm mt-1 font-medium">Calendario y actas de partido</p>
+                    <p class="text-slate-500 dark:text-slate-400 text-sm mt-0.5 font-medium">Calendario y actas de partido</p>
                 </div>
-                <div class="flex flex-wrap items-center gap-3">
-                    <button onclick="window.openArchiveCompetition()" class="admin-only bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-red-500 px-4 py-2.5 rounded-xl text-sm font-bold transition shadow-sm flex items-center gap-2 border border-slate-200 dark:border-slate-700">
-                        <i class="fas fa-archive"></i> Cerrar Torneo
+                <div class="admin-only flex items-center gap-2 w-full sm:w-auto">
+                    <button onclick="window.openArchiveCompetition()" class="px-3.5 py-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-red-500 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-bold transition shadow-sm flex items-center justify-center gap-1.5 shrink-0" title="Archivar torneo finalizado">
+                        <i class="fas fa-archive"></i><span class="hidden sm:inline">Cerrar Torneo</span>
                     </button>
-                    <button onclick="window.newMatch()" class="admin-only bg-brand-600 hover:bg-brand-700 text-white px-5 py-2.5 rounded-xl font-bold transition flex items-center gap-2 shadow-sm">
+                    <button onclick="window.newMatch()" class="flex-1 sm:flex-none bg-brand-600 hover:bg-brand-700 text-white px-5 py-3 rounded-xl font-bold transition flex items-center justify-center gap-2 shadow-sm">
                         <i class="fas fa-plus"></i> Agendar Partido
                     </button>
                 </div>
             </div>
-            <div class="bg-gradient-to-r from-brand-700 to-brand-900 dark:from-slate-800 dark:to-slate-900 rounded-2xl border border-brand-500/40 dark:border-slate-700 shadow-sm flex items-center overflow-hidden h-12">
-                <div class="bg-amber-400 text-slate-950 px-4 h-full flex items-center gap-2 shrink-0 z-10 shadow-md">
+
+            <div class="bg-gradient-to-r from-brand-700 to-brand-900 dark:from-slate-800 dark:to-slate-900 rounded-2xl border border-brand-500/40 dark:border-slate-700 shadow-sm flex items-center overflow-hidden h-11">
+                <div class="bg-amber-400 text-slate-950 px-3.5 h-full flex items-center gap-2 shrink-0 z-10 shadow-md">
                     <i class="fas fa-bolt text-xs"></i>
                     <span class="text-[10px] font-black uppercase tracking-widest hidden sm:inline">Próximo Partido</span>
                 </div>
                 <div id="matches-ticker" class="flex-1 overflow-hidden relative h-full flex items-center text-white"></div>
             </div>
-            <!-- NUEVO: Pestañas de Navegación de Partidos -->
-            <div class="flex flex-wrap gap-2 mb-6 bg-slate-100 dark:bg-slate-800/50 p-1.5 rounded-xl w-full sm:w-fit border border-slate-200 dark:border-slate-700">
-                <button id="btn-tab-active" onclick="window.switchMatchesTab('active')" class="flex-1 sm:flex-none px-5 py-2.5 rounded-lg text-xs font-black transition bg-white dark:bg-slate-700 text-brand-600 dark:text-brand-400 shadow-sm"><i class="fas fa-calendar-check mr-2"></i> Torneo Actual</button>
-                <button id="btn-tab-archived" onclick="window.switchMatchesTab('archived')" class="flex-1 sm:flex-none px-5 py-2.5 rounded-lg text-xs font-black transition text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"><i class="fas fa-archive mr-2"></i> Torneos Cerrados</button>
+
+            <div class="flex gap-1.5 bg-white dark:bg-darkcard p-1.5 rounded-2xl w-full sm:w-fit border border-slate-200 dark:border-slate-800 shadow-sm">
+                <button id="btn-tab-active" onclick="window.switchMatchesTab('active')" class="flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-xs font-black transition bg-white dark:bg-slate-700 text-brand-600 dark:text-brand-400 shadow-sm"><i class="fas fa-calendar-check mr-2"></i> Torneo Actual</button>
+                <button id="btn-tab-archived" onclick="window.switchMatchesTab('archived')" class="flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-xs font-black transition text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"><i class="fas fa-archive mr-2"></i> Torneos Cerrados</button>
             </div>
 
-            <!-- Contenedor de Partidos Activos (Tu lista original) -->
             <div id="view-active-matches">
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-6" id="matches-grid"></div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-5" id="matches-grid"></div>
             </div>
 
-            <!-- Contenedor de Torneos Archivados -->
             <div id="view-archived-matches" class="hidden">
-                <div id="archived-tournaments-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+                <div id="archived-tournaments-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"></div>
             </div>
         </section>
 
@@ -1474,57 +1473,79 @@
         </section>
 
         <section id="matchForm" class="hidden modal-animate">
-            <div class="max-w-3xl mx-auto bg-white dark:bg-darkcard rounded-2xl shadow-soft dark:shadow-soft-dark border border-slate-200 dark:border-slate-800 p-6 md:p-8 transition-colors">
-                <div class="flex justify-between items-center mb-6"><h2 class="text-2xl font-black text-slate-900 dark:text-white" id="match-form-title"><i class="fas fa-edit text-brand-500 mr-2"></i>Editar Partido</h2><button onclick="window.showSection('matches')" class="text-slate-400 hover:text-slate-600 bg-slate-100 dark:bg-slate-800 w-8 h-8 rounded-full flex items-center justify-center"><i class="fas fa-times"></i></button></div>
-                <form id="match-form" onsubmit="window.saveMatch(event)" class="space-y-8">
+            <div class="max-w-3xl mx-auto bg-white dark:bg-darkcard rounded-2xl shadow-soft dark:shadow-soft-dark border border-slate-200 dark:border-slate-800 p-5 md:p-7 transition-colors">
+                <div class="flex justify-between items-center mb-5">
+                    <h2 class="text-2xl font-black text-slate-900 dark:text-white" id="match-form-title"><i class="fas fa-edit text-brand-500 mr-2"></i>Editar Partido</h2>
+                    <button type="button" onclick="window.showSection('matches')" class="text-slate-400 hover:text-slate-600 bg-slate-100 dark:bg-slate-800 w-9 h-9 rounded-full flex items-center justify-center"><i class="fas fa-times"></i></button>
+                </div>
+
+                <form id="match-form" onsubmit="window.saveMatch(event)" class="space-y-6">
                     <input type="hidden" id="m-id">
-                    <div class="bg-slate-50 dark:bg-slate-900/50 p-5 rounded-2xl border border-slate-200 dark:border-slate-800">
-                        <p class="text-[10px] font-bold text-brand-600 dark:text-brand-400 uppercase tracking-widest mb-4">Información del Encuentro</p>
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div><label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Rival *</label><input type="text" id="m-opponent" required class="input-premium"></div>
-                            <div class="grid grid-cols-2 gap-3">
-                                <div><label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Fecha *</label><input type="date" id="m-date" required class="input-premium px-2.5"></div>
-                                <div><label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Hora</label><input type="time" id="m-time" class="input-premium px-2.5"></div>
+
+                    <!-- Barra de 3 Pestañas del Partido -->
+                    <div id="match-tabs-wrapper" class="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+                        <div class="flex bg-slate-100 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 overflow-x-auto">
+                            <button type="button" onclick="window.switchMatchTab('datos')" id="tab-btn-datos" class="admin-only flex-1 py-3.5 px-3 text-center text-xs font-black whitespace-nowrap text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 border-b-2 border-transparent transition-colors">
+                                <i class="fas fa-info-circle mr-1.5"></i>Datos y Uniformes
+                            </button>
+                            <button type="button" onclick="window.switchMatchTab('pizarra')" id="tab-btn-pizarra" class="flex-1 py-3.5 px-3 text-center text-xs font-black whitespace-nowrap text-brand-600 dark:text-brand-400 bg-white dark:bg-slate-800 border-b-2 border-brand-500 transition-colors">
+                                <i class="fas fa-border-all mr-1.5"></i>Pizarra
+                            </button>
+                            <button type="button" onclick="window.switchMatchTab('eventos')" id="tab-btn-eventos" class="flex-1 py-3.5 px-3 text-center text-xs font-black whitespace-nowrap text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 border-b-2 border-transparent transition-colors">
+                                <i class="fas fa-bolt mr-1.5"></i>Marcador y Eventos
+                            </button>
+                        </div>
+
+                        <div class="p-4 sm:p-5 bg-white dark:bg-darkcard">
+                            <!-- PESTAÑA 1: DATOS, UNIFORMES Y NOTAS (Solo Admin) -->
+                            <div id="tab-content-datos" class="hidden space-y-5">
+                                <div class="bg-slate-50 dark:bg-slate-900/50 p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800">
+                                    <p class="text-[10px] font-bold text-brand-600 dark:text-brand-400 uppercase tracking-widest mb-4">Información del Encuentro</p>
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <div><label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1.5">Rival *</label><input type="text" id="m-opponent" required class="input-premium"></div>
+                                        <div class="grid grid-cols-2 gap-3">
+                                            <div><label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1.5">Fecha *</label><input type="date" id="m-date" required class="input-premium px-2.5"></div>
+                                            <div><label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1.5">Hora</label><input type="time" id="m-time" class="input-premium px-2.5"></div>
+                                        </div>
+                                        <div><label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1.5">Torneo / Liga *</label><input type="text" id="m-tournament" required class="input-premium" onchange="window.renderCallupList()"></div>
+                                        <div><label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1.5">Modalidad *</label><select id="m-modality" onchange="window.handleModalityChange()" class="input-premium"><option value="f11">Fútbol 11</option><option value="f7">Fútbol 7</option></select></div>
+                                        <div><label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1.5">Ubicación</label><input type="text" id="m-location" class="input-premium text-xs"></div>
+                                        <div class="grid grid-cols-2 gap-3">
+                                            <div><label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1.5">Temporada</label><input type="text" id="m-season" class="input-premium"></div>
+                                            <div><label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1.5">Jornada</label><input type="text" id="m-matchday" class="input-premium"></div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="flex flex-col md:flex-row gap-5">
+                                    <div class="flex-1 bg-slate-50 dark:bg-slate-900/50 p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800">
+                                        <p class="text-[10px] font-bold text-brand-600 dark:text-brand-400 uppercase tracking-widest mb-3"><i class="fas fa-tshirt mr-1"></i> Equipaciones</p>
+                                        <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1.5">Uniforme Nisus FC</label>
+                                        <select id="m-kit" onchange="window.renderKitsPreview()" class="input-premium mb-4"><option value="white_blue">Blanca (Local)</option><option value="black">Negra (Visitante)</option></select>
+                                        <div class="admin-only bg-slate-100 dark:bg-slate-800 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest text-center mb-2.5">Colores del Rival</label>
+                                            <div class="flex justify-center gap-4">
+                                                <div class="flex flex-col items-center"><input type="color" id="m-opp-shirt" value="#ff0000" onchange="window.renderKitsPreview()" class="color-picker-premium mb-1"><span class="text-[8px] font-bold text-slate-500 uppercase">Camisa</span></div>
+                                                <div class="flex flex-col items-center"><input type="color" id="m-opp-shorts" value="#ff0000" onchange="window.renderKitsPreview()" class="color-picker-premium mb-1"><span class="text-[8px] font-bold text-slate-500 uppercase">Short</span></div>
+                                                <div class="flex flex-col items-center"><input type="color" id="m-opp-socks" value="#ff0000" onchange="window.renderKitsPreview()" class="color-picker-premium mb-1"><span class="text-[8px] font-bold text-slate-500 uppercase">Medias</span></div>
+                                                <div class="flex flex-col items-center"><input type="color" id="m-opp-gk" value="#00ff00" onchange="window.renderKitsPreview()" class="color-picker-premium mb-1"><span class="text-[8px] font-bold text-slate-500 uppercase">Port.</span></div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="flex-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 flex justify-center items-center shadow-inner">
+                                        <div class="flex gap-3 items-center"><div class="text-center"><div id="kit-nisus-outfield" class="w-14 h-20 mx-auto"></div><p class="text-[8px] font-black mt-2 uppercase text-slate-500">Nisus</p></div><div class="text-center"><div id="kit-nisus-gk" class="w-14 h-20 mx-auto"></div><p class="text-[8px] font-black mt-2 uppercase text-slate-500">Por</p></div></div>
+                                        <div class="mx-4 text-sm font-black text-slate-300 dark:text-slate-600 italic">VS</div>
+                                        <div class="flex gap-3 items-center"><div class="text-center"><div id="kit-opp-gk" class="w-14 h-20 mx-auto"></div><p class="text-[8px] font-black mt-2 uppercase text-slate-500">Por</p></div><div class="text-center"><div id="kit-opp-outfield" class="w-14 h-20 mx-auto"></div><p class="text-[8px] font-black mt-2 uppercase text-slate-500 truncate w-16" id="label-opp-kit">Rival</p></div></div>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1.5">Crónica / Notas del Partido</label>
+                                    <textarea id="m-notes" rows="3" class="input-premium"></textarea>
+                                </div>
                             </div>
-                            <div><label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Torneo / Liga *</label><input type="text" id="m-tournament" required class="input-premium" onchange="window.renderCallupList()"></div>
-                            <div><label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Modalidad *</label><select id="m-modality" onchange="window.handleModalityChange()" class="input-premium"><option value="f11">Fútbol 11</option><option value="f7">Fútbol 7</option></select></div>
-                            <div><label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Ubicación</label><input type="text" id="m-location" class="input-premium text-xs"></div>
-                            <div><label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Temporada</label><input type="text" id="m-season" class="input-premium"></div>
-                            <div><label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Jornada</label><input type="text" id="m-matchday" class="input-premium"></div>
-                            <div><label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Estado</label><select id="m-status" onchange="window.toggleScoreFields()" class="input-premium"><option value="pending">Por Jugar ⏳</option><option value="finished">Finalizado ✅</option><option value="forfait">Victoria Forfait (3-0) ⚖️</option></select></div>
-                        </div>
-                    </div>
 
-                    <div class="flex flex-col md:flex-row gap-6">
-                        <div class="flex-1 bg-slate-50 dark:bg-slate-900/50 p-5 rounded-2xl border border-slate-200 dark:border-slate-800">
-                            <p class="text-[10px] font-bold text-brand-600 dark:text-brand-400 uppercase tracking-widest mb-4"><i class="fas fa-tshirt mr-1"></i> Equipaciones</p>
-                            <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Uniforme Nisus FC</label>
-                            <select id="m-kit" onchange="window.renderKitsPreview()" class="input-premium mb-6"><option value="white_blue">Blanca (Local)</option><option value="black">Negra (Visitante)</option></select>
-                            <div class="admin-only bg-slate-100 dark:bg-slate-800 p-4 rounded-xl border border-slate-200 dark:border-slate-700">
-                                <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest text-center mb-3">Colores del Rival</label>
-                                <div class="flex justify-center gap-4"><div class="flex flex-col items-center"><input type="color" id="m-opp-shirt" value="#ff0000" onchange="window.renderKitsPreview()" class="color-picker-premium mb-1"><span class="text-[8px] font-bold text-slate-500 uppercase">Camisa</span></div><div class="flex flex-col items-center"><input type="color" id="m-opp-shorts" value="#ff0000" onchange="window.renderKitsPreview()" class="color-picker-premium mb-1"><span class="text-[8px] font-bold text-slate-500 uppercase">Short</span></div><div class="flex flex-col items-center"><input type="color" id="m-opp-socks" value="#ff0000" onchange="window.renderKitsPreview()" class="color-picker-premium mb-1"><span class="text-[8px] font-bold text-slate-500 uppercase">Medias</span></div><div class="flex flex-col items-center"><input type="color" id="m-opp-gk" value="#00ff00" onchange="window.renderKitsPreview()" class="color-picker-premium mb-1"><span class="text-[8px] font-bold text-slate-500 uppercase">Port.</span></div></div>
-                            </div>
-                        </div>
-                        <div class="flex-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-5 flex justify-center items-center shadow-inner">
-                            <div class="flex gap-3 items-center"><div class="text-center"><div id="kit-nisus-outfield" class="w-14 h-20 mx-auto"></div><p class="text-[8px] font-black mt-2 uppercase text-slate-500">Nisus</p></div><div class="text-center"><div id="kit-nisus-gk" class="w-14 h-20 mx-auto"></div><p class="text-[8px] font-black mt-2 uppercase text-slate-500">Por</p></div></div>
-                            <div class="mx-4 text-sm font-black text-slate-300 dark:text-slate-600 italic">VS</div>
-                            <div class="flex gap-3 items-center"><div class="text-center"><div id="kit-opp-gk" class="w-14 h-20 mx-auto"></div><p class="text-[8px] font-black mt-2 uppercase text-slate-500">Por</p></div><div class="text-center"><div id="kit-opp-outfield" class="w-14 h-20 mx-auto"></div><p class="text-[8px] font-black mt-2 uppercase text-slate-500 truncate w-16" id="label-opp-kit">Rival</p></div></div>
-                        </div>
-                    </div>
-
-                    <div id="m-score-container" class="hidden bg-slate-50 dark:bg-slate-900/50 p-6 rounded-2xl border border-slate-200 dark:border-slate-800">
-                        <p class="text-center font-black text-lg text-slate-800 dark:text-white mb-6 uppercase tracking-tight">Resultado Final</p>
-                        <div class="flex items-center justify-center gap-8 mb-6">
-                            <div class="text-center"><label class="block text-sm font-black text-brand-600 dark:text-brand-400 mb-2">NISUS FC</label><input type="number" id="m-goals-us" min="0" class="input-premium w-24 text-center text-3xl p-2 font-black"></div>
-                            <span class="text-4xl font-black text-slate-300 dark:text-slate-700">-</span>
-                            <div class="text-center"><label class="block text-sm font-black text-slate-700 dark:text-slate-300 mb-2 truncate max-w-[100px]" id="label-opponent">Rival</label><input type="number" id="m-goals-them" min="0" class="input-premium w-24 text-center text-3xl p-2 font-black"></div>
-                        </div>
-                        <div class="max-w-xs mx-auto"><label class="block text-xs font-black text-yellow-600 dark:text-yellow-500 uppercase mb-2 text-center tracking-widest"><i class="fas fa-star mr-1"></i> Jugador MVP</label><select id="m-mvp" class="input-premium border-yellow-300 dark:border-yellow-700/50 bg-yellow-50 dark:bg-yellow-900/10 text-yellow-800 dark:text-yellow-400" onchange="window.drawTacticalBoard()"><option value="">Ninguno</option></select></div>
-                    </div>
-
-                    <div class="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
-                        <div class="flex bg-slate-100 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800"><button type="button" onclick="window.switchMatchTab('pizarra')" id="tab-btn-pizarra" class="flex-1 py-3 text-center text-xs font-bold text-brand-600 dark:text-brand-400 bg-white dark:bg-slate-800 border-b-2 border-brand-500 transition-colors"><i class="fas fa-border-all mr-1"></i> Pizarra y Convocatoria</button><button type="button" onclick="window.switchMatchTab('eventos')" id="tab-btn-eventos" class="flex-1 py-3 text-center text-xs font-bold text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 border-b-2 border-transparent transition-colors"><i class="fas fa-bolt mr-1"></i> Eventos en Vivo</button></div>
-                        <div class="p-5 bg-white dark:bg-darkcard">
+                            <!-- PESTAÑA 2: PIZARRA Y CONVOCATORIA -->
                             <div id="tab-content-pizarra" class="flex flex-col lg:flex-row gap-6">
                                 <div class="w-full lg:w-1/3 space-y-4">
                                     <div class="bg-slate-50 dark:bg-slate-900 rounded-xl p-3 border border-slate-200 dark:border-slate-700"><p class="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2 flex justify-between">Convocados <span class="bg-slate-200 dark:bg-slate-700 px-1.5 rounded" id="count-convocados">0</span></p><div id="m-callup-list" class="space-y-1 max-h-[300px] overflow-y-auto custom-scroll pr-2"></div></div>
@@ -1538,16 +1559,52 @@
                                     <button type="button" onclick="window.exportPitchImage()" class="mt-4 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 px-6 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2"><i class="fas fa-camera"></i> Exportar Alineación</button>
                                 </div>
                             </div>
-                            <div id="tab-content-eventos" class="hidden">
-                                <p class="text-[10px] font-bold text-brand-600 dark:text-brand-400 uppercase tracking-widest mb-3"><i class="fas fa-bolt mr-1"></i> Registro Rápido de Eventos</p>
-                                <div class="flex flex-col sm:flex-row gap-2 mb-4"><input type="number" id="m-event-minute" placeholder="Min" class="input-premium sm:w-20 text-center py-2"><select id="m-event-player" class="input-premium flex-1 py-2"></select><select id="m-event-type" onchange="window.toggleSubField()" class="input-premium sm:w-48 py-2"><option value="goals">Gol ⚽</option><option value="penalty">Penal 🎯</option><option value="freekick">Tiro Libre 👟</option><option value="assists">Asist. 👟</option><option value="saved">Atajado 🧤</option><option value="yellows">Amarilla 🟨</option><option value="double_yellow">Doble Amarilla 🟨🟥</option><option value="reds">Roja 🟥</option><option value="sub">Cambio 🔄</option></select><select id="m-event-player-out" class="hidden input-premium flex-1 py-2"></select><button type="button" onclick="window.addMatchEvent()" class="admin-only bg-slate-800 dark:bg-slate-700 text-white px-5 py-2 rounded-xl font-bold hover:bg-slate-900 transition"><i class="fas fa-plus"></i></button></div>
-                                <div id="m-events-list" class="space-y-2"></div>
+
+                            <!-- PESTAÑA 3: MARCADOR Y EVENTOS -->
+                            <div id="tab-content-eventos" class="hidden space-y-5">
+                                <!-- Estado y Marcador (Solo Admin) -->
+                                <div class="admin-only bg-slate-50 dark:bg-slate-900/50 p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+                                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                        <p class="text-[10px] font-bold text-brand-600 dark:text-brand-400 uppercase tracking-widest"><i class="fas fa-flag-checkered mr-1"></i> Estado y Resultado</p>
+                                        <select id="m-status" onchange="window.toggleScoreFields()" class="input-premium py-2 text-xs font-bold sm:w-56">
+                                            <option value="pending">Por Jugar ⏳</option>
+                                            <option value="finished">Finalizado ✅</option>
+                                            <option value="forfait">Victoria Forfait (3-0) ⚖️</option>
+                                        </select>
+                                    </div>
+                                    <div id="m-score-container" class="hidden pt-3 border-t border-slate-200/70 dark:border-slate-800">
+                                        <div class="flex items-center justify-center gap-6 mb-5">
+                                            <div class="text-center"><label class="block text-xs font-black text-brand-600 dark:text-brand-400 mb-1.5">NISUS FC</label><input type="number" id="m-goals-us" min="0" class="input-premium w-20 text-center text-3xl p-2 font-black"></div>
+                                            <span class="text-3xl font-black text-slate-300 dark:text-slate-700">-</span>
+                                            <div class="text-center"><label class="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1.5 truncate max-w-[110px]" id="label-opponent">Rival</label><input type="number" id="m-goals-them" min="0" class="input-premium w-20 text-center text-3xl p-2 font-black"></div>
+                                        </div>
+                                        <div class="max-w-xs mx-auto">
+                                            <label class="block text-[10px] font-black text-yellow-600 dark:text-yellow-500 uppercase mb-1.5 text-center tracking-widest"><i class="fas fa-star mr-1"></i> Jugador MVP</label>
+                                            <select id="m-mvp" class="input-premium py-2 text-xs border-yellow-300 dark:border-yellow-700/50 bg-yellow-50 dark:bg-yellow-900/10 text-yellow-800 dark:text-yellow-400" onchange="window.drawTacticalBoard()"><option value="">Ninguno</option></select>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Registro Rápido de Eventos -->
+                                <div>
+                                    <p class="admin-only text-[10px] font-bold text-brand-600 dark:text-brand-400 uppercase tracking-widest mb-3"><i class="fas fa-bolt mr-1"></i> Registro Rápido de Eventos</p>
+                                    <div class="admin-only flex flex-col sm:flex-row gap-2 mb-4">
+                                        <input type="number" id="m-event-minute" placeholder="Min" class="input-premium sm:w-20 text-center py-2">
+                                        <select id="m-event-player" class="input-premium flex-1 py-2"></select>
+                                        <select id="m-event-type" onchange="window.toggleSubField()" class="input-premium sm:w-44 py-2"><option value="goals">Gol ⚽</option><option value="penalty">Penal 🎯</option><option value="freekick">Tiro Libre 👟</option><option value="assists">Asist. 👟</option><option value="saved">Atajado 🧤</option><option value="yellows">Amarilla 🟨</option><option value="double_yellow">Doble Amarilla 🟨🟥</option><option value="reds">Roja 🟥</option><option value="sub">Cambio 🔄</option></select>
+                                        <select id="m-event-player-out" class="hidden input-premium flex-1 py-2"></select>
+                                        <button type="button" onclick="window.addMatchEvent()" class="admin-only bg-slate-800 dark:bg-slate-700 text-white px-5 py-2 rounded-xl font-bold hover:bg-slate-900 transition"><i class="fas fa-plus"></i></button>
+                                    </div>
+                                    <div id="m-events-list" class="space-y-2"></div>
+                                </div>
                             </div>
                         </div>
                     </div>
-                    
-                    <div><label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Crónica / Notas del Partido</label><textarea id="m-notes" rows="3" class="input-premium"></textarea></div>
-                    <div class="flex justify-end gap-3 pt-6 border-t border-slate-100 dark:border-slate-800"><button type="button" onclick="window.showSection('matches')" class="px-6 py-3 text-slate-500 font-bold rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800" id="btn-cancel-match">Cerrar</button><button type="submit" id="btn-save-match" class="admin-only px-6 py-3 bg-brand-600 text-white rounded-xl font-bold shadow-sm hover:bg-brand-700 transition">Guardar Partido</button></div>
+
+                    <div class="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+                        <button type="button" onclick="window.showSection('matches')" class="px-6 py-3 text-slate-500 font-bold rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800" id="btn-cancel-match">Cerrar</button>
+                        <button type="submit" id="btn-save-match" class="admin-only px-6 py-3 bg-brand-600 text-white rounded-xl font-bold shadow-sm hover:bg-brand-700 transition">Guardar Partido</button>
+                    </div>
                 </form>
             </div>
         </section>
