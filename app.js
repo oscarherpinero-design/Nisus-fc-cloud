@@ -5239,6 +5239,94 @@ window.renderBestXI = function() {
             </div>
         </div>`;
 };
+window.renderClubRecords = function() {
+    const el = document.getElementById('stats-records-card');
+    if (!el) return;
+
+    let list = (window.matches || []).filter(m => m && ['finished', 'forfait', 'archived'].includes(m.status));
+    if (window.currentFilter !== 'all') list = list.filter(m => m.modality === window.currentFilter);
+    if (window.currentSeason !== 'all') list = list.filter(m => m.season === window.currentSeason);
+    list.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+
+    if (list.length === 0) {
+        el.innerHTML = `
+            <div class="bg-slate-50 dark:bg-slate-900 px-5 py-4 border-b border-slate-100 dark:border-slate-800">
+                <h3 class="font-black text-slate-800 dark:text-white text-base"><i class="fas fa-medal text-amber-500 mr-2"></i>Récords del Club</h3>
+            </div>
+            <div class="p-6 text-center text-xs text-slate-400 italic font-bold">Registra partidos finalizados para desbloquear los récords del club</div>`;
+        return;
+    }
+
+    let bestWin = null, bestDiff = 0;
+    let curUnbeaten = 0, maxUnbeaten = 0;
+    let curWins = 0, maxWins = 0;
+    let totalGF = 0, totalGA = 0;
+
+    list.forEach(m => {
+        const isForfait = m.status === 'forfait';
+        const us = isForfait ? 3 : (parseInt(m.goalsUs) || 0);
+        const them = isForfait ? 0 : (parseInt(m.goalsThem) || 0);
+        totalGF += us;
+        totalGA += them;
+
+        if (!isForfait && us > them) {
+            const diff = us - them;
+            if (diff > bestDiff || (diff === bestDiff && bestWin && us > (parseInt(bestWin.goalsUs) || 0))) {
+                bestDiff = diff;
+                bestWin = m;
+            }
+        }
+
+        if (us >= them) {
+            curUnbeaten++;
+            if (curUnbeaten > maxUnbeaten) maxUnbeaten = curUnbeaten;
+        } else {
+            curUnbeaten = 0;
+        }
+
+        if (us > them) {
+            curWins++;
+            if (curWins > maxWins) maxWins = curWins;
+        } else {
+            curWins = 0;
+        }
+    });
+
+    const avgGF = (totalGF / list.length).toFixed(1);
+    const goalDiff = totalGF - totalGA;
+    const diffTxt = goalDiff > 0 ? `+${goalDiff}` : `${goalDiff}`;
+    const winScore = bestWin ? `${bestWin.goalsUs} - ${bestWin.goalsThem}` : '--';
+    const winSub = bestWin ? `vs ${bestWin.opponent || 'Rival'}` : 'Sin victorias aún';
+
+    el.innerHTML = `
+        <div class="bg-slate-50 dark:bg-slate-900 px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+            <h3 class="font-black text-slate-800 dark:text-white text-base flex items-center gap-2"><i class="fas fa-medal text-amber-500"></i> Récords del Club</h3>
+            <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">${list.length} PJ analizados</span>
+        </div>
+        <div class="p-4 sm:p-5 grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div ${bestWin ? `onclick="window.editMatch('${bestWin.id}')"` : ''} class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200/70 dark:border-slate-800 ${bestWin ? 'cursor-pointer hover:border-emerald-300 dark:hover:border-emerald-700 transition' : ''}">
+                <p class="text-[9px] font-black uppercase tracking-widest text-emerald-600 dark:text-emerald-400"><i class="fas fa-bolt mr-1"></i>Mayor Goleada</p>
+                <p class="font-sport text-3xl font-black text-slate-900 dark:text-white leading-none mt-1.5">${winScore}</p>
+                <p class="text-[10px] font-bold text-slate-400 truncate mt-1">${winSub}</p>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200/70 dark:border-slate-800">
+                <p class="text-[9px] font-black uppercase tracking-widest text-sky-600 dark:text-sky-400"><i class="fas fa-shield-alt mr-1"></i>Racha Invicta</p>
+                <p class="font-sport text-3xl font-black text-slate-900 dark:text-white leading-none mt-1.5">${maxUnbeaten} <span class="text-sm font-bold text-slate-400">PJ</span></p>
+                <p class="text-[10px] font-bold text-slate-400 mt-1">Actual: ${curUnbeaten} sin perder</p>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200/70 dark:border-slate-800">
+                <p class="text-[9px] font-black uppercase tracking-widest text-amber-600 dark:text-amber-400"><i class="fas fa-fire mr-1"></i>Victorias Seguidas</p>
+                <p class="font-sport text-3xl font-black text-slate-900 dark:text-white leading-none mt-1.5">${maxWins} <span class="text-sm font-bold text-slate-400">PJ</span></p>
+                <p class="text-[10px] font-bold text-slate-400 mt-1">Actual: ${curWins} al hilo</p>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200/70 dark:border-slate-800">
+                <p class="text-[9px] font-black uppercase tracking-widest text-brand-600 dark:text-brand-400"><i class="fas fa-futbol mr-1"></i>Prom. Goles / PJ</p>
+                <p class="font-sport text-3xl font-black text-slate-900 dark:text-white leading-none mt-1.5">${avgGF}</p>
+                <p class="text-[10px] font-bold text-slate-400 mt-1">Dif. gol: ${diffTxt} (${totalGF}:${totalGA})</p>
+            </div>
+        </div>`;
+};
+
 window.currentStatsTab = 'resumen';
 
 window.switchStatsTab = function(tab) {
@@ -5256,7 +5344,7 @@ window.switchStatsTab = function(tab) {
     if (!bar) {
         bar = document.createElement('div');
         bar.id = 'stats-subtabs-bar';
-        bar.className = 'flex items-center gap-1.5 overflow-x-auto pb-1 mb-2';
+        bar.className = 'flex items-center gap-1.5 overflow-x-auto bg-white dark:bg-darkcard p-1.5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm w-full sm:w-auto sm:inline-flex';
         if (headerEl && headerEl.parentNode === statsSec) headerEl.insertAdjacentElement('afterend', bar);
         else statsSec.prepend(bar);
     }
@@ -5269,11 +5357,11 @@ window.switchStatsTab = function(tab) {
         { id: 'comparador', lbl: 'Comparador', icon: 'fa-balance-scale' }
     ];
 
-    const activeCls = 'bg-brand-600 text-white border-brand-500 shadow-sm';
-    const idleCls = 'bg-white/70 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:bg-white dark:hover:bg-slate-800';
+    const activeCls = 'bg-brand-600 text-white shadow-sm';
+    const idleCls = 'text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800';
 
     bar.innerHTML = tabs.map(t => `
-        <button type="button" onclick="window.switchStatsTab('${t.id}')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-black whitespace-nowrap shrink-0 transition ${window.currentStatsTab === t.id ? activeCls : idleCls}">
+        <button type="button" onclick="window.switchStatsTab('${t.id}')" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl text-xs font-black whitespace-nowrap shrink-0 transition ${window.currentStatsTab === t.id ? activeCls : idleCls}">
             <i class="fas ${t.icon} text-[11px]"></i>
             <span>${t.lbl}</span>
         </button>
@@ -5295,6 +5383,9 @@ window.switchStatsTab = function(tab) {
         else el.classList.add('hidden');
     });
 
+    if (window.currentStatsTab === 'resumen' && typeof window.renderClubRecords === 'function') {
+        window.renderClubRecords();
+    }
     if (window.currentStatsTab === 'comparador' && typeof window.renderPlayerComparator === 'function') {
         setTimeout(() => window.renderPlayerComparator(), 60);
     }
