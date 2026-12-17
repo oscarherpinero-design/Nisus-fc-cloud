@@ -1155,18 +1155,52 @@
             </div>
         </section>
 
-        <section id="attendance" class="hidden space-y-8">
-            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-2">
-                <div><h2 class="text-3xl font-black text-slate-900 dark:text-white tracking-tight">Entrenamientos</h2><p class="text-slate-500 text-sm mt-1 font-medium">Control de asistencia técnica</p></div>
-                <button onclick="window.newAttendance()" class="admin-only bg-brand-600 hover:bg-brand-700 text-white px-5 py-3 rounded-xl font-bold transition flex items-center gap-2 shadow-sm"><i class="fas fa-clipboard-check"></i> Nueva Sesión</button>
+       <section id="attendance" class="hidden space-y-5 section-fade-in">
+            <!-- Encabezado -->
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                <div>
+                    <h2 class="text-3xl font-black text-slate-900 dark:text-white tracking-tight">Entrenamientos</h2>
+                    <p class="text-slate-500 dark:text-slate-400 text-sm mt-0.5 font-medium">Control de asistencia técnica</p>
+                </div>
+                <button onclick="window.newAttendance()" class="admin-only w-full sm:w-auto bg-brand-600 hover:bg-brand-700 text-white px-5 py-3 rounded-xl font-bold transition flex items-center justify-center gap-2 shadow-sm">
+                    <i class="fas fa-clipboard-check"></i> Nueva Sesión
+                </button>
             </div>
-            <div>
-                <h3 class="font-black text-slate-700 dark:text-slate-300 flex items-center gap-2 mb-4 border-b border-slate-200 dark:border-slate-800 pb-3 text-lg"><i class="far fa-calendar-alt text-yellow-500"></i> Próximos</h3>
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-6" id="attendance-grid-upcoming"></div>
+
+            <!-- Resumen de métricas (poblado por JS) -->
+            <div id="trainings-summary-bar" class="grid grid-cols-2 md:grid-cols-4 gap-3"></div>
+
+            <!-- Barra de 2 Pestañas + Filtro de Mes (solo visible en Historial) -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex gap-1.5 bg-white dark:bg-darkcard p-1.5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm w-full sm:w-auto sm:inline-flex">
+                    <button type="button" id="att-tab-btn-upcoming" onclick="window.switchAttendanceTab('upcoming')" class="flex-1 sm:flex-none px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 bg-brand-600 text-white shadow-sm">
+                        <i class="far fa-calendar-alt"></i>
+                        <span>Próximos</span>
+                        <span id="att-count-upcoming" class="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-white/25">0</span>
+                    </button>
+                    <button type="button" id="att-tab-btn-past" onclick="window.switchAttendanceTab('past')" class="flex-1 sm:flex-none px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800">
+                        <i class="fas fa-history"></i>
+                        <span>Historial</span>
+                        <span id="att-count-past" class="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300">0</span>
+                    </button>
+                </div>
+
+                <div id="att-past-controls" class="hidden w-full sm:w-auto">
+                    <select id="att-month-filter" onchange="window.attPastLimit = 9; window.renderTrainings();" class="public-filter input-premium py-2 px-3 text-xs font-bold w-full sm:w-48 bg-white dark:bg-slate-800 cursor-pointer">
+                        <option value="all">Todos los meses</option>
+                    </select>
+                </div>
             </div>
-            <div class="mt-8">
-                <h3 class="font-black text-slate-700 dark:text-slate-300 flex items-center gap-2 mb-4 border-b border-slate-200 dark:border-slate-800 pb-3 text-lg"><i class="fas fa-history text-brand-500"></i> Realizados</h3>
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-6" id="attendance-grid-past"></div>
+
+            <!-- Panel: Próximos -->
+            <div id="att-panel-upcoming" class="section-fade-in">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-5" id="attendance-grid-upcoming"></div>
+            </div>
+
+            <!-- Panel: Historial -->
+            <div id="att-panel-past" class="hidden space-y-4 section-fade-in">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-5" id="attendance-grid-past"></div>
+                <div id="att-past-load-more" class="hidden text-center pt-1"></div>
             </div>
         </section>
 
