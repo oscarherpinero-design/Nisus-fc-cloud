@@ -5910,6 +5910,41 @@ window.setInventoryCategoryFilter = function(cat) {
     window.renderInventory();
 };
 
+window.adjustInventoryLost = async function(id, delta) {
+    if (!window.isAdmin) return window.showToast('Solo administradores', true);
+    const item = (window.inventory || []).find(x => x && x.id === id);
+    if (!item) return;
+
+    const total = Math.max(0, parseInt(item.total) || 0);
+    const curLost = Math.max(0, parseInt(item.lost) || 0);
+    const nextLost = Math.max(0, Math.min(total, curLost + delta));
+    if (nextLost === curLost) return;
+
+    try {
+        await db.collection(window.inventoryPath).doc(id).set({
+            lost: nextLost,
+            lastUpdated: new Date().toISOString().split('T')[0]
+        }, { merge: true });
+        window.showToast(`Stock actualizado (${total - nextLost}/${total} disponibles)`);
+    } catch (e) {
+        window.showToast('Error al actualizar stock', true);
+    }
+};
+
+window.quickChangeCustodian = async function(id, custodianId) {
+    if (!window.isAdmin) return window.showToast('Solo administradores', true);
+    try {
+        await db.collection(window.inventoryPath).doc(id).set({
+            custodianId: custodianId || '',
+            lastUpdated: new Date().toISOString().split('T')[0]
+        }, { merge: true });
+        const cust = custodianId ? (window.players || []).find(p => p && p.id === custodianId) : null;
+        window.showToast(cust ? `Asignado a ${cust.name}` : 'Devuelto al Club');
+    } catch (e) {
+        window.showToast('Error al cambiar custodio', true);
+    }
+};
+
 window.renderInventory = function() {
     const grid = document.getElementById('inventory-grid'); if (!grid) return; grid.innerHTML = '';
 
@@ -5936,7 +5971,6 @@ window.renderInventory = function() {
         return;
     }
 
-    // Cálculo de métricas globales y contadores por categoría
     let totalStock = 0, totalLost = 0, inCustodyCount = 0, lowStockCount = 0;
     const catCounts = { all: allItems.length, Balones: 0, Petos: 0, Conos: 0, Médico: 0, Otro: 0, custody: 0 };
 
@@ -6036,6 +6070,9 @@ window.renderInventory = function() {
     }
 
     const delCls = window.isAdmin ? '' : 'force-hidden';
+    const activeMembers = (window.players || [])
+        .filter(p => p && p.status !== 'inactive')
+        .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
 
     list.sort((a, b) => (a.category || '').localeCompare(b.category || '')).forEach(i => {
         const total = Math.max(0, parseInt(i.total) || 0);
@@ -6064,7 +6101,18 @@ window.renderInventory = function() {
         const custodian = i.custodianId ? (window.players || []).find(p => p && p.id === i.custodianId) : null;
 
         let custodianHtml = '';
-        if (custodian) {
+        if (window.isAdmin) {
+            const opts = `<option value="">🏠 En el Club</option>` + activeMembers.map(p =>
+                `<option value="${p.id}" ${p.id === i.custodianId ? 'selected' : ''}>👤 ${p.name}${p.isStaff ? ' (CT)' : ''}</option>`
+            ).join('');
+            custodianHtml = `
+                <div class="mt-3.5">
+                    <label class="block text-[9px] font-bold uppercase tracking-widest text-slate-400 mb-1">Custodia rápida</label>
+                    <select onchange="window.quickChangeCustodian('${i.id}', this.value)" class="input-premium py-2 px-3 text-xs font-bold w-full cursor-pointer">
+                        ${opts}
+                    </select>
+                </div>`;
+        } else if (custodian) {
             const cName = (custodian.name || '?').trim();
             const cAvatar = custodian.image
                 ? `<img src="${custodian.image}" class="w-6 h-6 rounded-full object-cover ring-1 ring-brand-300 dark:ring-brand-700 shrink-0">`
@@ -6073,6 +6121,14 @@ window.renderInventory = function() {
         } else {
             custodianHtml = `<div class="mt-3.5 flex items-center gap-2.5 bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 px-3 py-2 rounded-xl border border-slate-200/80 dark:border-slate-700/80 text-xs font-bold"><span class="w-6 h-6 rounded-full bg-slate-200/80 dark:bg-slate-700 flex items-center justify-center text-[10px] shrink-0"><i class="fas fa-warehouse"></i></span><span>En el Club</span></div>`;
         }
+
+        const lostControls = window.isAdmin
+            ? `<div class="flex items-center justify-center gap-1.5 mt-1">
+                   <button type="button" onclick="window.adjustInventoryLost('${i.id}', -1)" ${lost <= 0 ? 'disabled' : ''} class="w-6 h-6 rounded-lg bg-slate-200/80 dark:bg-slate-700 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-slate-600 dark:text-slate-200 disabled:opacity-35 text-[10px] font-black flex items-center justify-center transition" title="Recuperar 1 unidad"><i class="fas fa-minus"></i></button>
+                   <span class="font-sport font-black text-2xl text-red-500 leading-none min-w-[20px]">${lost}</span>
+                   <button type="button" onclick="window.adjustInventoryLost('${i.id}', 1)" ${lost >= total ? 'disabled' : ''} class="w-6 h-6 rounded-lg bg-red-100 dark:bg-red-900/30 hover:bg-red-200 dark:hover:bg-red-900/50 text-red-600 dark:text-red-400 disabled:opacity-35 text-[10px] font-black flex items-center justify-center transition" title="Registrar 1 pérdida"><i class="fas fa-plus"></i></button>
+               </div>`
+            : `<p class="font-sport font-black text-2xl text-red-500 leading-none mt-1">${lost}</p>`;
 
         grid.innerHTML += `
         <div class="bg-white dark:bg-darkcard rounded-2xl shadow-soft dark:shadow-soft-dark border border-slate-200 dark:border-slate-800 p-5 pt-6 relative overflow-hidden flex flex-col transition-all hover:-translate-y-0.5 hover:shadow-lg">
@@ -6102,7 +6158,7 @@ window.renderInventory = function() {
 
             <div class="grid grid-cols-3 gap-2 text-center bg-slate-50 dark:bg-slate-900/50 rounded-xl p-2.5 border border-slate-100 dark:border-slate-800">
                 <div><p class="text-[9px] font-bold uppercase text-slate-400">Total</p><p class="font-sport font-black text-2xl text-slate-700 dark:text-slate-300 leading-none mt-1">${total}</p></div>
-                <div class="border-l border-slate-200 dark:border-slate-700"><p class="text-[9px] font-bold uppercase text-slate-400">Pérdida</p><p class="font-sport font-black text-2xl text-red-500 leading-none mt-1">${lost}</p></div>
+                <div class="border-l border-slate-200 dark:border-slate-700"><p class="text-[9px] font-bold uppercase text-slate-400">Pérdida</p>${lostControls}</div>
                 <div class="border-l border-slate-200 dark:border-slate-700"><p class="text-[9px] font-bold uppercase text-slate-400">Stock</p><p class="font-sport font-black text-2xl ${stockColor} leading-none mt-1">${stock}</p></div>
             </div>
 
