@@ -4457,60 +4457,74 @@ window.renderMatches = function() {
     });
 };
 window.renderBirthdaysAvailability = function() {
-const allPlayers = (window.players || []).filter(p => p && !p.isStaff);
-const bEl = document.getElementById('birthdays-strip');
-if(bEl) {
-    const today = new Date(); today.setHours(0,0,0,0); const ty = today.getFullYear();
-    const upcoming = allPlayers.filter(p => p.birthdate && typeof p.birthdate === 'string' && p.birthdate.includes('-')).map(p => {
-        const parts = p.birthdate.split('-'); const bm = parseInt(parts[1])-1, bd = parseInt(parts[2]);
-        let next = new Date(ty, bm, bd);
-        if (next < today) next = new Date(ty+1, bm, bd);
-        const dCalc = Math.round((next - today) / (1000*60*60*24));
-        return { p, dCalc, next };
-    }).sort((a,b) => a.dCalc - b.dCalc).slice(0, 8);
+    const allPlayers = (window.players || []).filter(p => p && !p.isStaff);
+    const bEl = document.getElementById('birthdays-strip');
+    if (bEl) {
+        const today = new Date(); today.setHours(0, 0, 0, 0); const ty = today.getFullYear();
+        const upcoming = allPlayers.filter(p => p.birthdate && typeof p.birthdate === 'string' && p.birthdate.includes('-')).map(p => {
+            const parts = p.birthdate.split('-'); const bm = parseInt(parts[1]) - 1, bd = parseInt(parts[2]);
+            let next = new Date(ty, bm, bd);
+            if (next < today) next = new Date(ty + 1, bm, bd);
+            const dCalc = Math.round((next - today) / (1000 * 60 * 60 * 24));
+            return { p, dCalc, next };
+        }).sort((a, b) => a.dCalc - b.dCalc).slice(0, 8);
 
-    if (upcoming.length === 0) {
-        bEl.innerHTML = '<span class="px-4 text-xs text-slate-400 italic font-medium">Sin fechas de nacimiento registradas en el plantel</span>';
-    } else {
-        const items = upcoming.map(item => {
-            const validName = (typeof item.p.name === 'string' && item.p.name.trim() !== '') ? item.p.name.trim() : 'Jugador';
-            const dStr = item.next.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
-            const tag = item.dCalc === 0
-                ? `<span class="bg-pink-500 text-white text-[9px] font-black px-2 py-0.5 rounded-full uppercase animate-pulse">🎉 ¡Hoy!</span>`
-                : `<span class="text-[10px] font-bold text-slate-400">(en ${item.dCalc}d)</span>`;
-            return `<div onclick="window.openPlayerProfile('${item.p.id}')" class="inline-flex items-center gap-2 px-5 text-xs cursor-pointer hover:opacity-75 transition"><span>🎂</span><span class="font-bold text-slate-800 dark:text-slate-200">${validName}</span><span class="font-black text-pink-500">${dStr}</span>${tag}<span class="text-slate-300 dark:text-slate-700 ml-3">•</span></div>`;
-        });
-        bEl.innerHTML = window.buildSmoothTicker(items, 4);
+        if (upcoming.length === 0) {
+            bEl.innerHTML = '<span class="px-4 text-xs text-slate-400 italic font-medium">Sin fechas de nacimiento registradas en el plantel</span>';
+        } else {
+            const items = upcoming.map(item => {
+                const validName = (typeof item.p.name === 'string' && item.p.name.trim() !== '') ? item.p.name.trim() : 'Jugador';
+                const dStr = item.next.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+                const tag = item.dCalc === 0
+                    ? `<span class="bg-pink-500 text-white text-[9px] font-black px-2 py-0.5 rounded-full uppercase animate-pulse">🎉 ¡Hoy!</span>`
+                    : `<span class="text-[10px] font-bold text-slate-400">(en ${item.dCalc}d)</span>`;
+                return `<div onclick="window.openPlayerProfile('${item.p.id}')" class="inline-flex items-center gap-2 px-5 text-xs cursor-pointer hover:opacity-75 transition"><span>🎂</span><span class="font-bold text-slate-800 dark:text-slate-200">${validName}</span><span class="font-black text-pink-500">${dStr}</span>${tag}<span class="text-slate-300 dark:text-slate-700 ml-3">•</span></div>`;
+            });
+            bEl.innerHTML = window.buildSmoothTicker(items, 4);
+        }
     }
-}
-const aEl = document.getElementById('availability-strip');
-if(aEl) {
-    const statusMap = {
-        injured: { lbl:'Lesión', icon:'fa-briefcase-medical', col:'bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 border-red-200 dark:border-red-800/50' },
-        suspended: { lbl:'Sanción', icon:'fa-gavel', col:'bg-orange-100 dark:bg-orange-900/30 text-orange-600 dark:text-orange-400 border-orange-200 dark:border-orange-800/50' },
-        absent: { lbl:'Ausente', icon:'fa-plane', col:'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-600' }
-    };
+
     const inactiveCount = allPlayers.filter(p => p.status === 'inactive').length;
     const otherUnavailable = allPlayers.filter(p => p.status && p.status !== 'active' && p.status !== 'inactive');
     const activeCount = allPlayers.length - inactiveCount - otherUnavailable.length;
 
-    aEl.innerHTML = `<div class="flex items-center gap-2 bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400 px-3 py-2 rounded-xl border border-green-200 dark:border-green-800/50 font-bold text-xs"><i class="fas fa-check-circle"></i> ${activeCount} disponibles</div>`;
-
-    if (inactiveCount > 0) {
-        aEl.innerHTML += `<div onclick="document.getElementById('player-position-filter').value='inactive'; window.renderPlayers();" class="flex items-center gap-2 bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 font-bold text-xs cursor-pointer hover:opacity-80 transition" title="Ver jugadores inactivos"><i class="fas fa-pause-circle"></i> ${inactiveCount} ${inactiveCount === 1 ? 'inactivo' : 'inactivos'}</div>`;
+    const sumEl = document.getElementById('availability-summary-pills');
+    if (sumEl) {
+        let pills = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/50 text-[10px] font-black"><i class="fas fa-check-circle"></i> ${activeCount} disp.</span>`;
+        if (otherUnavailable.length > 0) {
+            pills += `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 border border-red-200/80 dark:border-red-800/50 text-[10px] font-black"><i class="fas fa-exclamation-circle"></i> ${otherUnavailable.length} ${otherUnavailable.length === 1 ? 'baja' : 'bajas'}</span>`;
+        }
+        if (inactiveCount > 0) {
+            pills += `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 text-[10px] font-black"><i class="fas fa-pause-circle"></i> ${inactiveCount} inact.</span>`;
+        }
+        sumEl.innerHTML = pills;
     }
 
-    if (otherUnavailable.length === 0 && inactiveCount === 0) {
-        aEl.innerHTML += `<p class="text-sm text-slate-500 dark:text-slate-400 italic font-medium self-center">Plantel completo</p>`;
-    } else {
-        otherUnavailable.sort((a,b) => (a.name||'').localeCompare(b.name||'')).forEach(p => {
-            const validName = (typeof p.name === 'string' && p.name.trim() !== '') ? p.name.trim() : '?';
-            const s = statusMap[p.status] || statusMap.absent;
-            const ret = p.returnDate && typeof p.returnDate === 'string' && p.returnDate.includes('-') ? ` <span class="opacity-70">· hasta ${p.returnDate.split('-').reverse().join('/')}</span>` : '';
-            aEl.innerHTML += `<div class="flex items-center gap-1.5 ${s.col} px-3 py-2 rounded-xl border font-bold text-xs"><i class="fas ${s.icon}"></i> ${validName} <span class="opacity-70 font-medium">${s.lbl}</span>${ret}</div>`;
-        });
+    const aEl = document.getElementById('availability-strip');
+    if (aEl) {
+        const statusMap = {
+            injured: { lbl: 'Lesión', icon: 'fa-briefcase-medical', col: 'bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 border-red-200 dark:border-red-800/50' },
+            suspended: { lbl: 'Sanción', icon: 'fa-gavel', col: 'bg-orange-100 dark:bg-orange-900/30 text-orange-600 dark:text-orange-400 border-orange-200 dark:border-orange-800/50' },
+            absent: { lbl: 'Ausente', icon: 'fa-plane', col: 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-600' }
+        };
+
+        aEl.innerHTML = `<div class="flex items-center gap-2 bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400 px-3 py-1.5 rounded-xl border border-green-200 dark:border-green-800/50 font-bold text-xs"><i class="fas fa-check-circle"></i> ${activeCount} disponibles</div>`;
+
+        if (inactiveCount > 0) {
+            aEl.innerHTML += `<div onclick="document.getElementById('player-position-filter').value='inactive'; window.renderPlayers();" class="flex items-center gap-2 bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 font-bold text-xs cursor-pointer hover:opacity-80 transition" title="Ver jugadores inactivos"><i class="fas fa-pause-circle"></i> ${inactiveCount} ${inactiveCount === 1 ? 'inactivo' : 'inactivos'}</div>`;
+        }
+
+        if (otherUnavailable.length === 0 && inactiveCount === 0) {
+            aEl.innerHTML += `<p class="text-xs text-slate-500 dark:text-slate-400 italic font-medium self-center">Plantel completo</p>`;
+        } else {
+            otherUnavailable.sort((a, b) => (a.name || '').localeCompare(b.name || '')).forEach(p => {
+                const validName = (typeof p.name === 'string' && p.name.trim() !== '') ? p.name.trim() : '?';
+                const s = statusMap[p.status] || statusMap.absent;
+                const ret = p.returnDate && typeof p.returnDate === 'string' && p.returnDate.includes('-') ? ` <span class="opacity-70">· hasta ${p.returnDate.split('-').reverse().join('/')}</span>` : '';
+                aEl.innerHTML += `<div onclick="window.openPlayerProfile('${p.id}')" class="flex items-center gap-1.5 ${s.col} px-3 py-1.5 rounded-xl border font-bold text-xs cursor-pointer hover:opacity-80 transition"><i class="fas ${s.icon}"></i> ${validName} <span class="opacity-70 font-medium">${s.lbl}</span>${ret}</div>`;
+            });
+        }
     }
-}
 };
 window.updateDashboard = function() {
 let list = window.matches; if(window.currentFilter !== 'all') list = list.filter(m => m.modality === window.currentFilter); if(window.currentSeason !== 'all') list = list.filter(m => m.season === window.currentSeason);
