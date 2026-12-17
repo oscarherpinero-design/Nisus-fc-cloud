@@ -1157,34 +1157,56 @@
             </div>
         </section>
 
-        <section id="players" class="hidden space-y-8">
-            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-2">
-                <div><h2 class="text-3xl font-black text-slate-900 dark:text-white tracking-tight" id="players-title">Plantilla Oficial</h2><p class="text-slate-500 text-sm mt-1 font-medium">Jugadores y Cuerpo Técnico</p></div>
-                
-                <div class="admin-only flex flex-wrap gap-3 w-full sm:w-auto">
-                    <button id="btn-migrar-fotos" onclick="window.migrarFotosAStorage()" class="flex-1 sm:flex-none bg-orange-500 hover:bg-orange-600 text-white px-5 py-3 rounded-xl font-bold transition flex items-center justify-center gap-2 shadow-sm"><i class="fas fa-cloud-upload-alt"></i> Migrar Fotos</button>
-                    <button onclick="window.newPlayer()" class="flex-1 sm:flex-none bg-brand-600 hover:bg-brand-700 text-white px-5 py-3 rounded-xl font-bold transition flex items-center gap-2 shadow-sm"><i class="fas fa-user-plus"></i> Inscribir Miembro</button>
+      <section id="players" class="hidden space-y-5 section-fade-in">
+            <!-- Encabezado limpio -->
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                <div>
+                    <h2 class="text-3xl font-black text-slate-900 dark:text-white tracking-tight" id="players-title">Plantilla Oficial</h2>
+                    <p class="text-slate-500 dark:text-slate-400 text-sm mt-0.5 font-medium">Jugadores y Cuerpo Técnico</p>
+                </div>
+                <div class="admin-only flex items-center gap-2 w-full sm:w-auto">
+                    <button id="btn-migrar-fotos" onclick="window.migrarFotosAStorage()" class="px-3.5 py-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-orange-50 dark:hover:bg-orange-900/30 text-slate-500 hover:text-orange-600 dark:hover:text-orange-400 border border-slate-200 dark:border-slate-700 font-bold text-sm transition flex items-center justify-center shrink-0" title="Migrar fotos antiguas a Firebase Storage">
+                        <i class="fas fa-cloud-upload-alt"></i>
+                    </button>
+                    <button onclick="window.newPlayer()" class="flex-1 sm:flex-none bg-brand-600 hover:bg-brand-700 text-white px-5 py-3 rounded-xl font-bold transition flex items-center justify-center gap-2 shadow-sm">
+                        <i class="fas fa-user-plus"></i> Inscribir Miembro
+                    </button>
                 </div>
             </div>
-            <div class="space-y-3">
-                <div class="bg-white dark:bg-darkcard rounded-2xl border border-pink-200 dark:border-pink-900/40 shadow-sm flex items-center overflow-hidden h-12">
-                    <div class="bg-gradient-to-r from-pink-500 to-rose-500 text-white px-4 h-full flex items-center gap-2 shrink-0 z-10 shadow-md">
+
+            <!-- Cintillo de Cumpleaños + Disponibilidad Plegable -->
+            <div class="space-y-2.5">
+                <div class="bg-white dark:bg-darkcard rounded-2xl border border-pink-200 dark:border-pink-900/40 shadow-sm flex items-center overflow-hidden h-11">
+                    <div class="bg-gradient-to-r from-pink-500 to-rose-500 text-white px-3.5 h-full flex items-center gap-2 shrink-0 z-10 shadow-md">
                         <i class="fas fa-birthday-cake text-xs"></i>
                         <span class="text-[10px] font-black uppercase tracking-widest hidden sm:inline">Cumpleaños</span>
                     </div>
                     <div id="birthdays-strip" class="flex-1 overflow-hidden relative h-full flex items-center"></div>
                 </div>
-                <div class="bg-white dark:bg-darkcard rounded-2xl p-3.5 border border-slate-200 dark:border-slate-800 shadow-sm">
-                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2.5"><i class="fas fa-heartbeat text-green-500 mr-1"></i> Disponibilidad del Plantel</p>
-                    <div id="availability-strip" class="flex flex-wrap gap-2"></div>
-                </div>
+
+                <details class="group bg-white dark:bg-darkcard rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                    <summary class="flex items-center justify-between gap-2 px-4 py-3 cursor-pointer list-none select-none hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
+                        <div class="flex items-center gap-2.5 flex-wrap min-w-0">
+                            <span class="text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest flex items-center gap-1.5 shrink-0">
+                                <i class="fas fa-heartbeat text-emerald-500"></i> Disponibilidad
+                            </span>
+                            <div id="availability-summary-pills" class="flex items-center gap-1.5 flex-wrap"></div>
+                        </div>
+                        <i class="fas fa-chevron-down text-xs text-slate-400 transition-transform duration-200 group-open:rotate-180 shrink-0"></i>
+                    </summary>
+                    <div class="px-4 pb-3.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                        <div id="availability-strip" class="flex flex-wrap gap-2"></div>
+                    </div>
+                </details>
             </div>
-            <div class="flex flex-col sm:flex-row gap-3 mb-2">
+
+            <!-- Barra unificada de búsqueda y filtro -->
+            <div class="bg-white dark:bg-darkcard p-3 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col sm:flex-row gap-2.5">
                 <div class="relative flex-1">
-                    <i class="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
-                    <input type="text" id="player-search" oninput="window.renderPlayers()" placeholder="Buscar por nombre, alias o dorsal..." class="input-premium !pl-12 py-2.5 text-sm w-full">
+                    <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs pointer-events-none"></i>
+                    <input type="text" id="player-search" oninput="window.renderPlayers()" placeholder="Buscar por nombre, alias o dorsal..." class="input-premium !pl-10 py-2 text-xs sm:text-sm w-full">
                 </div>
-                <select id="player-position-filter" onchange="window.renderPlayers()" class="input-premium py-2.5 text-sm sm:w-56">
+                <select id="player-position-filter" onchange="window.renderPlayers()" class="input-premium py-2 text-xs sm:text-sm font-bold sm:w-56">
                     <option value="">Todas las posiciones</option>
                     <option value="Portero">Portero</option>
                     <option value="Defensa Central">Defensa Central</option>
@@ -1200,11 +1222,12 @@
                     <option value="Segundo Delantero">Segundo Delantero</option>
                     <option value="Delantero Centro">Delantero Centro / 9</option>
                     <option value="Staff">Cuerpo Técnico</option>
-<option value="inactive">Inactivos</option>
+                    <option value="inactive">Inactivos</option>
                 </select>
             </div>
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="players-grid"></div>
-</section>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5" id="players-grid"></div>
+        </section>
 <!-- NUEVO: PERFIL 360 DEL JUGADOR -->
         <section id="playerProfile" class="hidden space-y-6">
          <!-- Cabecera del Perfil -->
@@ -1228,7 +1251,7 @@
 
             <!-- Navegación de Pestañas -->
             <div class="flex gap-2 overflow-x-auto hide-scrollbar bg-white dark:bg-darkcard p-1.5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
-                <button onclick="window.switchProfileTab('rendimiento')" id="ptab-btn-rendimiento" class="shrink-0 px-4 py-2.5 rounded-xl text-sm font-bold transition flex items-center gap-2 bg-brand-600 text-white shadow-sm"><i class="fas fa-chart-radar"></i> Rendimiento</button>
+                <button onclick="window.switchProfileTab('rendimiento')" id="ptab-btn-rendimiento" class="shrink-0 px-4 py-2.5 rounded-xl text-sm font-bold transition flex items-center gap-2 bg-brand-600 text-white shadow-sm"><i class="fas fa-chart-line"></i> Rendimiento</button>
                 <button onclick="window.switchProfileTab('clinica')" id="ptab-btn-clinica" class="shrink-0 px-4 py-2.5 rounded-xl text-sm font-bold transition flex items-center gap-2 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800"><i class="fas fa-notes-medical"></i> Clínica y Disciplina</button>
                 <button onclick="window.switchProfileTab('finanzas')" id="ptab-btn-finanzas" class="shrink-0 px-4 py-2.5 rounded-xl text-sm font-bold transition flex items-center gap-2 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800"><i class="fas fa-wallet"></i> Tesorería</button>
                 <button onclick="window.switchProfileTab('ficha')" id="ptab-btn-ficha" class="shrink-0 px-4 py-2.5 rounded-xl text-sm font-bold transition flex items-center gap-2 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800"><i class="fas fa-id-card"></i> Ficha Social</button>
