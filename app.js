@@ -2375,6 +2375,41 @@ msg += `*AUSENTES (${ausentes.length}):*\n`;
 if (ausentes.length > 0) msg += ausentes.join('\n'); else msg += 'Ninguno';
 navigator.clipboard.writeText(msg).then(() => window.showToast('Lista copiada para WhatsApp')).catch(() => window.showToast('Error al copiar', true));
 };
+window.currentAttTab = null;
+window.attPastLimit = 9;
+
+window.switchAttendanceTab = function(tab) {
+    window.currentAttTab = tab === 'past' ? 'past' : 'upcoming';
+    const baseCls = 'flex-1 sm:flex-none px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 ';
+    const activeCls = baseCls + 'bg-brand-600 text-white shadow-sm';
+    const idleCls = baseCls + 'text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800';
+
+    const btnU = document.getElementById('att-tab-btn-upcoming');
+    const btnP = document.getElementById('att-tab-btn-past');
+    const panU = document.getElementById('att-panel-upcoming');
+    const panP = document.getElementById('att-panel-past');
+    const ctrlP = document.getElementById('att-past-controls');
+    const cntU = document.getElementById('att-count-upcoming');
+    const cntP = document.getElementById('att-count-past');
+
+    const isPast = window.currentAttTab === 'past';
+    if (btnU) btnU.className = isPast ? idleCls : activeCls;
+    if (btnP) btnP.className = isPast ? activeCls : idleCls;
+    if (panU) panU.classList.toggle('hidden', isPast);
+    if (panP) panP.classList.toggle('hidden', !isPast);
+    if (ctrlP) ctrlP.classList.toggle('hidden', !isPast);
+
+    const badgeActive = 'px-1.5 py-0.5 rounded-full text-[10px] font-black bg-white/25 text-white';
+    const badgeIdle = 'px-1.5 py-0.5 rounded-full text-[10px] font-black bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300';
+    if (cntU) cntU.className = isPast ? badgeIdle : badgeActive;
+    if (cntP) cntP.className = isPast ? badgeActive : badgeIdle;
+};
+
+window.loadMorePastTrainings = function() {
+    window.attPastLimit = (window.attPastLimit || 9) + 9;
+    window.renderTrainings();
+};
+
 window.renderTrainings = function() {
     const u = document.getElementById('attendance-grid-upcoming');
     const p = document.getElementById('attendance-grid-past');
@@ -2391,18 +2426,37 @@ window.renderTrainings = function() {
     upcoming.sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
     past.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
 
-    const totalPlayers = (window.players || []).filter(pl => pl && !pl.isStaff && (pl.status === 'active' || !pl.status)).length;
-    const attSec = document.getElementById('attendance');
-    if (attSec) {
-        let sumBar = document.getElementById('trainings-summary-bar');
-        if (!sumBar) {
-            sumBar = document.createElement('div');
-            sumBar.id = 'trainings-summary-bar';
-            sumBar.className = 'grid grid-cols-2 md:grid-cols-4 gap-3 mb-6';
-            if (attSec.firstElementChild) attSec.firstElementChild.insertAdjacentElement('afterend', sumBar);
-            else attSec.prepend(sumBar);
-        }
+    // Contadores en las pestañas y selección inicial inteligente
+    const cntU = document.getElementById('att-count-upcoming');
+    const cntP = document.getElementById('att-count-past');
+    if (cntU) cntU.textContent = upcoming.length;
+    if (cntP) cntP.textContent = past.length;
+    if (!window.currentAttTab) {
+        window.switchAttendanceTab(upcoming.length > 0 ? 'upcoming' : 'past');
+    } else {
+        window.switchAttendanceTab(window.currentAttTab);
+    }
 
+    // Poblar selector de meses para el historial
+    const monthSel = document.getElementById('att-month-filter');
+    if (monthSel) {
+        const curMonth = monthSel.value || 'all';
+        const monthSet = new Set();
+        past.forEach(t => {
+            const ym = (t.date || '').slice(0, 7);
+            if (/^\d{4}-\d{2}$/.test(ym)) monthSet.add(ym);
+        });
+        const months = Array.from(monthSet).sort((a, b) => b.localeCompare(a));
+        monthSel.innerHTML = '<option value="all">Todos los meses</option>' + months.map(ym => {
+            const lbl = new Date(ym + '-15T12:00:00').toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
+            return `<option value="${ym}">${lbl.charAt(0).toUpperCase() + lbl.slice(1)}</option>`;
+        }).join('');
+        monthSel.value = monthSet.has(curMonth) ? curMonth : 'all';
+    }
+
+    const totalPlayers = (window.players || []).filter(pl => pl && !pl.isStaff && (pl.status === 'active' || !pl.status)).length;
+    const sumBar = document.getElementById('trainings-summary-bar');
+    if (sumBar) {
         const allSessions = [...upcoming, ...past];
         const counted = allSessions.filter(t => t.date < td || (Array.isArray(t.attendees) && t.attendees.length > 0));
         const totalAttSum = counted.reduce((s, t) => s + (Array.isArray(t.attendees) ? t.attendees.length : 0), 0);
@@ -2440,6 +2494,7 @@ window.renderTrainings = function() {
                 </div>
             </div>`;
     }
+
     const delCls = window.isAdmin ? '' : 'force-hidden';
 
     const buildCard = (t, isPast) => {
@@ -2486,7 +2541,7 @@ window.renderTrainings = function() {
         const topBar = isPast ? 'from-slate-300 to-slate-400 dark:from-slate-700 dark:to-slate-600' : 'from-brand-500 to-sky-400';
 
         return `
-        <div class="bg-white dark:bg-darkcard p-5 pt-6 rounded-2xl shadow-soft dark:shadow-soft-dark border border-slate-200 dark:border-slate-800 relative overflow-hidden flex flex-col transition-all hover:-translate-y-0.5 hover:shadow-lg ${isPast ? 'opacity-90 hover:opacity-100' : ''}">
+        <div class="bg-white dark:bg-darkcard p-5 pt-6 rounded-2xl shadow-soft dark:shadow-soft-dark border border-slate-200 dark:border-slate-800 relative overflow-hidden flex flex-col transition-all hover:-translate-y-0.5 hover:shadow-lg ${isPast ? 'opacity-95 hover:opacity-100' : ''}">
             <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r ${topBar}"></div>
 
             <div class="flex items-start gap-3.5 mb-4">
@@ -2533,15 +2588,32 @@ window.renderTrainings = function() {
     };
 
     if (upcoming.length === 0) {
-        u.innerHTML = '<div class="col-span-full text-slate-500 text-sm p-6 text-center bg-white dark:bg-darkcard rounded-2xl border border-slate-200 dark:border-slate-800">No hay sesiones programadas</div>';
+        u.innerHTML = '<div class="col-span-full text-slate-500 text-sm p-8 text-center bg-white dark:bg-darkcard rounded-2xl border border-slate-200 dark:border-slate-800">No hay sesiones programadas</div>';
     } else {
         upcoming.forEach(t => { u.innerHTML += buildCard(t, false); });
     }
 
-    if (past.length === 0) {
-        p.innerHTML = '<div class="col-span-full text-slate-500 text-sm p-6 text-center bg-white dark:bg-darkcard rounded-2xl border border-slate-200 dark:border-slate-800">No hay historial</div>';
+    const monthF = monthSel ? monthSel.value : 'all';
+    const filteredPast = monthF === 'all' ? past : past.filter(t => (t.date || '').slice(0, 7) === monthF);
+    const loadMoreEl = document.getElementById('att-past-load-more');
+
+    if (filteredPast.length === 0) {
+        p.innerHTML = '<div class="col-span-full text-slate-500 text-sm p-8 text-center bg-white dark:bg-darkcard rounded-2xl border border-slate-200 dark:border-slate-800">No hay entrenamientos registrados en este período</div>';
+        if (loadMoreEl) { loadMoreEl.classList.add('hidden'); loadMoreEl.innerHTML = ''; }
     } else {
-        past.forEach(t => { p.innerHTML += buildCard(t, true); });
+        const visiblePast = filteredPast.slice(0, window.attPastLimit || 9);
+        visiblePast.forEach(t => { p.innerHTML += buildCard(t, true); });
+
+        const rem = filteredPast.length - visiblePast.length;
+        if (loadMoreEl) {
+            if (rem > 0) {
+                loadMoreEl.classList.remove('hidden');
+                loadMoreEl.innerHTML = `<button type="button" onclick="window.loadMorePastTrainings()" class="px-5 py-2.5 rounded-xl bg-brand-50 dark:bg-brand-900/30 hover:bg-brand-100 dark:hover:bg-brand-900/50 text-brand-700 dark:text-brand-300 text-xs font-black transition">Cargar más sesiones (quedan ${rem})</button>`;
+            } else {
+                loadMoreEl.classList.add('hidden');
+                loadMoreEl.innerHTML = '';
+            }
+        }
     }
 };
 const finCategories = { income: ['Cuota Mensual', 'Inscripción', 'Cobro Manual', 'Abono a Deuda (Jugador)', 'Sponsor', 'Otro Ingreso'], expense: ['Arbitraje', 'Cancha', 'Uniformes', 'Materiales', 'Multa Tarjeta', 'Otro Egreso'] };
