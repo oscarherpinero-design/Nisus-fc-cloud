@@ -1389,12 +1389,17 @@
         </section>
 
         <!-- Formularios y Modales -->
-        <section id="inventory" class="hidden space-y-8">
-            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-2">
-                <div><h2 class="text-3xl font-black text-slate-900 dark:text-white tracking-tight">Utilería</h2><p class="text-slate-500 text-sm mt-1 font-medium">Control de materiales e inventario</p></div>
-                <button onclick="window.newInventoryItem()" class="admin-only bg-brand-600 hover:bg-brand-700 text-white px-5 py-3 rounded-xl font-bold transition flex items-center gap-2 shadow-sm"><i class="fas fa-plus"></i> Nuevo Material</button>
+       <section id="inventory" class="hidden space-y-5 section-fade-in">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                <div>
+                    <h2 class="text-3xl font-black text-slate-900 dark:text-white tracking-tight">Utilería</h2>
+                    <p class="text-slate-500 dark:text-slate-400 text-sm mt-0.5 font-medium">Control de materiales e inventario</p>
+                </div>
+                <button onclick="window.newInventoryItem()" class="admin-only w-full sm:w-auto bg-brand-600 hover:bg-brand-700 text-white px-5 py-3 rounded-xl font-bold transition flex items-center justify-center gap-2 shadow-sm">
+                    <i class="fas fa-plus"></i> Nuevo Material
+                </button>
             </div>
-            <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-6" id="inventory-grid"></div>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5" id="inventory-grid"></div>
         </section>
 
         <section id="inventoryForm" class="hidden modal-animate">
