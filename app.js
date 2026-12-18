@@ -381,45 +381,89 @@ window.setupJerseyValidation = function() {
     });
     window.checkDuplicateJerseyNumber();
 };
+window.toggleSecondaryPosition = function(val) {
+    if (!window.isAdmin) return;
+    const secSel = document.getElementById('p-position');
+    const mainVal = document.getElementById('p-main-position')?.value || '';
+    if (!secSel || val === mainVal) return;
+    const opt = Array.from(secSel.options).find(o => o.value === val);
+    if (opt) opt.selected = !opt.selected;
+    window.renderSecondaryPositionChips();
+};
+
+window.renderSecondaryPositionChips = function() {
+    const secSel = document.getElementById('p-position');
+    const chipsBox = document.getElementById('p-sec-positions-chips');
+    if (!secSel || !chipsBox) return;
+    const mainVal = document.getElementById('p-main-position')?.value || '';
+
+    chipsBox.innerHTML = Array.from(secSel.options).map(o => {
+        const isMain = o.value === mainVal;
+        const isSel = o.selected && !isMain;
+        const safeVal = o.value.replace(/'/g, "\\'");
+        if (isMain) {
+            return `<span class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-black bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 border border-amber-300/80 dark:border-amber-700/60 opacity-85"><i class="fas fa-star text-[9px]"></i> ${o.textContent}</span>`;
+        }
+        const cls = isSel
+            ? 'bg-brand-600 text-white border-brand-500 shadow-sm'
+            : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-brand-400';
+        return `<button type="button" onclick="window.toggleSecondaryPosition('${safeVal}')" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition ${cls}">${isSel ? '<i class="fas fa-check text-[9px]"></i>' : ''} ${o.textContent}</button>`;
+    }).join('');
+};
+
 window.ensureMainPositionField = function() {
     const secSel = document.getElementById('p-position');
-    if (!secSel || document.getElementById('p-main-position')) return;
+    if (!secSel) return;
+    secSel.classList.add('hidden');
 
-    const wrap = document.createElement('div');
-    wrap.id = 'p-main-position-wrap';
-    wrap.className = 'mb-3';
+    if (!document.getElementById('p-main-position')) {
+        const wrap = document.createElement('div');
+        wrap.id = 'p-main-position-wrap';
+        wrap.className = 'mb-2';
 
-    const optsHtml = Array.from(secSel.options)
-        .map(o => `<option value="${o.value.replace(/"/g, '&quot;')}">${o.textContent}</option>`)
-        .join('');
+        const optsHtml = Array.from(secSel.options)
+            .map(o => `<option value="${o.value.replace(/"/g, '&quot;')}">${o.textContent}</option>`)
+            .join('');
 
-    wrap.innerHTML = `
-        <label for="p-main-position" class="block text-xs font-black uppercase tracking-wider text-brand-600 dark:text-brand-400 mb-1.5">
-            <i class="fas fa-star text-amber-500 mr-1"></i>Posición Principal
-        </label>
-        <select id="p-main-position" class="input-premium w-full py-2.5 text-sm font-bold">
-            <option value="">Selecciona posición principal...</option>
-            ${optsHtml}
-        </select>`;
+        wrap.innerHTML = `
+            <label for="p-main-position" class="block text-xs font-black uppercase tracking-wider text-brand-600 dark:text-brand-400 mb-1.5">
+                <i class="fas fa-star text-amber-500 mr-1"></i>Posición Principal
+            </label>
+            <select id="p-main-position" class="input-premium w-full py-2.5 text-sm font-bold">
+                <option value="">Selecciona posición principal...</option>
+                ${optsHtml}
+            </select>`;
 
-    const prevLbl = secSel.previousElementSibling;
-    if (prevLbl && prevLbl.tagName === 'LABEL') {
-        prevLbl.innerHTML = 'Posiciones Secundarias <span class="text-[10px] font-medium text-slate-400 normal-case">(Opcional · Ctrl/Cmd para varias)</span>';
-        prevLbl.parentNode.insertBefore(wrap, prevLbl);
-    } else if (secSel.parentNode) {
-        secSel.parentNode.insertBefore(wrap, secSel);
-    }
+        const prevLbl = secSel.previousElementSibling;
+        if (prevLbl && prevLbl.tagName === 'LABEL') {
+            prevLbl.innerHTML = 'Posiciones Secundarias <span class="text-[10px] font-medium text-slate-400 normal-case">(Opcional · Toca para marcar)</span>';
+            prevLbl.parentNode.insertBefore(wrap, prevLbl);
+        } else if (secSel.parentNode) {
+            secSel.parentNode.insertBefore(wrap, secSel);
+        }
 
-    const mainSel = document.getElementById('p-main-position');
-    if (mainSel) {
-        mainSel.addEventListener('change', () => {
-            const val = mainSel.value;
-            if (!val) return;
-            Array.from(secSel.options).forEach(o => {
-                if (o.value === val) o.selected = false;
+        const mainSel = document.getElementById('p-main-position');
+        if (mainSel) {
+            mainSel.addEventListener('change', () => {
+                const val = mainSel.value;
+                if (val) {
+                    Array.from(secSel.options).forEach(o => {
+                        if (o.value === val) o.selected = false;
+                    });
+                }
+                window.renderSecondaryPositionChips();
             });
-        });
+        }
     }
+
+    if (!document.getElementById('p-sec-positions-chips') && secSel.parentNode) {
+        const chipsBox = document.createElement('div');
+        chipsBox.id = 'p-sec-positions-chips';
+        chipsBox.className = 'flex flex-wrap gap-1.5 pt-1';
+        secSel.insertAdjacentElement('afterend', chipsBox);
+    }
+
+    window.renderSecondaryPositionChips();
 };
 
 window.newPlayer = function() {
@@ -438,6 +482,7 @@ window.newPlayer = function() {
     const mainSel = document.getElementById('p-main-position');
     if (mainSel) mainSel.value = '';
     const sel = document.getElementById('p-position');
+    window.renderSecondaryPositionChips();
     if (sel) { for (let i = 0; i < sel.options.length; i++) sel.options[i].selected = false; }
 
     window.toggleReturnDateField();
@@ -516,6 +561,7 @@ const mainPos = p.mainPosition || pos[0] || '';
 const secPos = pos.filter(x => x !== mainPos);
 if (mainSel) mainSel.value = mainPos;
 if (sel) { for (let i = 0; i < sel.options.length; i++) sel.options[i].selected = secPos.includes(sel.options[i].value); }
+    window.renderSecondaryPositionChips();
 if(p.image){ document.getElementById('p-image-preview').src=p.image; document.getElementById('p-image-preview').classList.remove('hidden'); document.getElementById('p-image-placeholder').classList.add('hidden'); const overlay = document.getElementById('p-image-overlay'); if(overlay) overlay.classList.add('flex-show'); } else { document.getElementById('p-image-preview').classList.add('hidden'); document.getElementById('p-image-placeholder').classList.remove('hidden'); const overlay = document.getElementById('p-image-overlay'); if(overlay) overlay.classList.remove('flex-show'); }
 window._pendingPhotoBlob = null; window._removePhotoFlag = false; window._setupPhotoDropzone();window.setupJerseyValidation();
 document.getElementById('form-title').innerHTML = '<i class="fas fa-user-edit text-brand-500 mr-2"></i>Editar Ficha'; window.toggleReturnDateField(); window.updateAdminUI(); window.showSection('playerForm');
@@ -4607,6 +4653,30 @@ window.renderBirthdaysAvailability = function() {
         }
     }
 };
+window.copyMatchPreview = function(matchId) {
+    const m = (window.matches || []).find(x => x && x.id === matchId);
+    if (!m) return window.showToast('No hay partido seleccionado', true);
+
+    const mod = m.modality === 'f7' ? 'Fútbol 7' : 'Fútbol 11';
+    const dStr = m.date && m.date.includes('-')
+        ? new Date(m.date + 'T12:00:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' }).toUpperCase()
+        : 'FECHA POR DEFINIR';
+    const tStr = typeof window.formatMatchTime === 'function' ? window.formatMatchTime(m.time) : (m.time || '');
+    const kitTxt = m.kit === 'black' ? 'Negra (Visitante) 🖤' : 'Blanca / Azul (Local) 🤍💙';
+    const tourney = [m.tournament || 'Amistoso', m.matchday ? `Jornada ${m.matchday}` : ''].filter(Boolean).join(' · ');
+
+    let msg = `*⚽ PRÓXIMO PARTIDO · NISUS FC*\n\n`;
+    msg += `🆚 *NISUS FC vs ${m.opponent || 'Rival'}* (${mod})\n`;
+    msg += `🏆 ${tourney}\n`;
+    msg += `📅 ${dStr}${tStr ? ` · ⏰ ${tStr}` : ''}\n`;
+    msg += `👕 Uniforme: ${kitTxt}\n`;
+    if (m.location) msg += `📍 ${m.location}\n`;
+    msg += `\n¡Nos vemos en la cancha, equipo! 💙⚽`;
+
+    navigator.clipboard.writeText(msg)
+        .then(() => window.showToast('Previa copiada para WhatsApp'))
+        .catch(() => window.showToast('Error al copiar', true));
+};
 window.updateDashboard = function() {
 let list = window.matches; if(window.currentFilter !== 'all') list = list.filter(m => m.modality === window.currentFilter); if(window.currentSeason !== 'all') list = list.filter(m => m.season === window.currentSeason);
 list.sort((a,b) => new Date(b.date) - new Date(a.date));
@@ -4622,6 +4692,7 @@ window.formatMatchTime = window.formatMatchTime || function(timeStr) {
 
 const nx = list.filter(m => m.status === 'pending').sort((a, b) => `${a.date || ''} ${a.time || '23:59'}`.localeCompare(`${b.date || ''} ${b.time || '23:59'}`))[0];
 const btn = document.getElementById('btn-tactics-next');
+const btnCopy = document.getElementById('btn-copy-next-preview');    
 const cdEl = document.getElementById('next-match-countdown');
 const oppVis = document.getElementById('next-match-opp-visual');
 
@@ -4655,6 +4726,7 @@ if (nx) {
         ${loc ? `<div class="pt-1">${loc}</div>` : ''}`;
     document.getElementById('next-match-type').innerHTML = `<i class="fas fa-trophy mr-1"></i> ${nx.tournament || 'Amistoso'}`;
     btn.classList.remove('hidden'); btn.onclick = () => window.editMatch(nx.id);
+    if (btnCopy) { btnCopy.classList.remove('hidden'); btnCopy.onclick = () => window.copyMatchPreview(nx.id); }
 } else {
     document.getElementById('next-match-vs').textContent = "Sin rival";
     if (oppVis) oppVis.innerHTML = '<div class="w-11 h-11 rounded-full bg-white/15 border border-white/25 flex items-center justify-center text-white/60 font-black text-base"><i class="fas fa-calendar-times"></i></div>';
@@ -4662,6 +4734,7 @@ if (nx) {
     document.getElementById('next-match-date').innerHTML = '<p class="text-brand-100/80 text-xs font-medium">Programa un encuentro en Partidos</p>';
     document.getElementById('next-match-type').innerHTML = `-`;
     btn.classList.add('hidden');
+    if (btnCopy) btnCopy.classList.add('hidden');
 }
     if (typeof window.startNextMatchCountdown === 'function') window.startNextMatchCountdown(nx);
 if (typeof window.renderBirthdayBanner === 'function') window.renderBirthdayBanner();
