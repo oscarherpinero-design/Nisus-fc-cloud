@@ -759,7 +759,10 @@
                         <p class="text-brand-100 font-medium text-sm flex items-center justify-center"><i class="fas fa-spinner fa-spin mr-2"></i> Conectando...</p>
                     </div>
                 </div>
-                <button id="btn-tactics-next" class="relative z-10 mt-5 w-full max-w-md mx-auto bg-white text-brand-800 hover:bg-brand-50 font-black py-3 rounded-xl transition shadow-sm hidden"><i class="fas fa-clipboard-list mr-2"></i>Ver Pizarra</button>
+                <div class="relative z-10 mt-5 w-full max-w-md mx-auto flex items-center gap-2">
+                    <button id="btn-tactics-next" type="button" class="flex-1 bg-white text-brand-800 hover:bg-brand-50 font-black py-3 px-4 rounded-xl transition shadow-sm hidden flex items-center justify-center gap-2"><i class="fas fa-clipboard-list"></i> Ver Pizarra</button>
+                    <button id="btn-copy-next-preview" type="button" class="bg-emerald-500 hover:bg-emerald-600 text-white font-black py-3 px-4 rounded-xl transition shadow-sm hidden flex items-center justify-center gap-2 shrink-0" title="Copiar previa para WhatsApp"><i class="fab fa-whatsapp text-base"></i> <span class="hidden sm:inline">Previa</span></button>
+                </div>
             </div>
 
             <!-- 2. Accesos Rápidos -->
@@ -1504,9 +1507,69 @@
                         <div class="flex-1 text-center sm:text-left"><p class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Foto de Perfil</p><p class="text-xs text-slate-400" id="p-photo-hint">Arrastra una imagen o haz clic.</p><input type="hidden" id="p-image-base64"></div>
                     </div>
                     
-                    <div class="grid grid-cols-2 gap-4"><div><label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Nombre Real *</label><input type="text" id="p-name" required class="input-premium"></div><div><label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Alias (Opcional)</label><input type="text" id="p-alias" class="input-premium mb-2"><label class="flex items-center gap-2 cursor-pointer ml-1"><input type="checkbox" id="p-show-alias" class="rounded text-brand-600 w-4 h-4"><span class="text-xs text-slate-600 dark:text-slate-400 font-bold">Usar alias en la pizarra</span></label></div></div>
-                    <div class="grid grid-cols-2 gap-4"><div><label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Dorsal</label><input type="number" id="p-number" class="input-premium"></div><div><label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Posición</label><select id="p-position" multiple class="input-premium custom-scroll" style="height: 120px;"><option value="Portero">Portero</option><option value="Defensa Central">Defensa Central</option><option value="Lateral Derecho">Lateral Derecho</option><option value="Lateral Izquierdo">Lateral Izquierdo</option><option value="Carrilero">Carrilero</option><option value="Mediocentro Defensivo">Pivote / MCD</option><option value="Mediocentro">Mediocentro / MC</option><option value="Interior">Interior</option><option value="Mediapunta">Mediapunta / MCO</option><option value="Extremo Derecho">Extremo Derecho</option><option value="Extremo Izquierdo">Extremo Izquierdo</option><option value="Segundo Delantero">Segundo Delantero</option><option value="Delantero Centro">Delantero Centro / 9</option></select></div></div>
-                    <div class="grid grid-cols-3 gap-4"><div><label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Nacimiento</label><input type="date" id="p-birthdate" class="input-premium px-2"></div><div><label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Pie Dom.</label><select id="p-foot" class="input-premium px-2"><option value="">N/E</option><option value="Diestro">Diestro</option><option value="Zurdo">Zurdo</option><option value="Ambidiestro">Ambi.</option></select></div><div><label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Estado</label><select id="p-status" class="input-premium px-2" onchange="window.toggleReturnDateField()"><option value="active">Activo ✅</option><option value="injured">Lesión 🚑</option><option value="suspended">Sanción 🟥</option><option value="absent">Ausente ✈️</option><option value="inactive">Inactivo ⏸️</option></select></div></div>
+                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1.5">Nombre Real *</label>
+                            <input type="text" id="p-name" required class="input-premium">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1.5">Alias (Opcional)</label>
+                            <input type="text" id="p-alias" class="input-premium mb-2">
+                            <label class="flex items-center gap-2 cursor-pointer ml-1">
+                                <input type="checkbox" id="p-show-alias" class="rounded text-brand-600 w-4 h-4">
+                                <span class="text-xs text-slate-600 dark:text-slate-400 font-bold">Usar alias en la pizarra</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1.5">Dorsal</label>
+                            <input type="number" id="p-number" class="input-premium">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1.5">Nacimiento</label>
+                            <input type="date" id="p-birthdate" class="input-premium px-2 text-xs">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1.5">Pie Dom.</label>
+                            <select id="p-foot" class="input-premium px-2 text-xs">
+                                <option value="">N/E</option>
+                                <option value="Diestro">Diestro</option>
+                                <option value="Zurdo">Zurdo</option>
+                                <option value="Ambidiestro">Ambi.</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1.5">Estado</label>
+                            <select id="p-status" class="input-premium px-2 text-xs" onchange="window.toggleReturnDateField()">
+                                <option value="active">Activo ✅</option>
+                                <option value="injured">Lesión 🚑</option>
+                                <option value="suspended">Sanción 🟥</option>
+                                <option value="absent">Ausente ✈️</option>
+                                <option value="inactive">Inactivo ⏸️</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-50 dark:bg-slate-900/50 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+                        <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest">Posiciones Secundarias <span class="text-[10px] font-medium text-slate-400 normal-case">(Toca para seleccionar)</span></label>
+                        <select id="p-position" multiple class="hidden">
+                            <option value="Portero">Portero</option>
+                            <option value="Defensa Central">Defensa Central</option>
+                            <option value="Lateral Derecho">Lateral Derecho</option>
+                            <option value="Lateral Izquierdo">Lateral Izquierdo</option>
+                            <option value="Carrilero">Carrilero</option>
+                            <option value="Mediocentro Defensivo">Pivote / MCD</option>
+                            <option value="Mediocentro">Mediocentro / MC</option>
+                            <option value="Interior">Interior</option>
+                            <option value="Mediapunta">Mediapunta / MCO</option>
+                            <option value="Extremo Derecho">Extremo Derecho</option>
+                            <option value="Extremo Izquierdo">Extremo Izquierdo</option>
+                            <option value="Segundo Delantero">Segundo Delantero</option>
+                            <option value="Delantero Centro">Delantero Centro / 9</option>
+                        </select>
+                    </div>
                     
                    <div id="p-return-date-container" class="hidden">
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
